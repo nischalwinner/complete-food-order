@@ -1,0 +1,37 @@
+import { Module } from "@nestjs/common";
+import { ConfigModule } from "@nestjs/config";
+import { resolve } from "node:path";
+import { AuthModule } from "./modules/auth/auth.module";
+import { UsersModule } from "./modules/users/users.module";
+import { PrismaModule } from "./modules/prisma/prisma.module";
+import { TenantModule } from "./modules/tenant/tenant.module";
+import { HealthModule } from "./modules/health/health.module";
+import { RestaurantsModule } from "./modules/restaurants/restaurants.module";
+import { BranchesModule } from "./modules/branches/branches.module";
+import { StaffModule } from "./modules/staff/staff.module";
+import { MenuModule } from "./modules/menu/menu.module";
+import { ReservationsModule } from "./modules/reservations/reservations.module";
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: [
+        resolve(process.cwd(), ".env"),
+        resolve(process.cwd(), "..", ".env"),
+        resolve(process.cwd(), "..", "..", ".env")
+      ]
+    }),
+    PrismaModule,
+    AuthModule,
+    UsersModule,
+    TenantModule,
+    HealthModule,
+    RestaurantsModule,
+    BranchesModule,
+    StaffModule,
+    MenuModule,
+    ReservationsModule
+  ]
+})
+export class AppModule {}

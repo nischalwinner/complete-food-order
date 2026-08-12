@@ -1,0 +1,38 @@
+import { ValidationPipe, VersioningType } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import { AppModule } from "./app.module";
+
+async function bootstrap(): Promise<void> {
+  const app = await NestFactory.create(AppModule);
+
+  app.enableCors({
+    origin: ["http://localhost:3000", "http://127.0.0.1:3000"],
+    credentials: true,
+    methods: "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS",
+    allowedHeaders: ["Content-Type", "Authorization"]
+  });
+  app.setGlobalPrefix("api");
+  app.enableVersioning({ type: VersioningType.URI, prefix: "v" });
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      forbidNonWhitelisted: true
+    })
+  );
+
+  const swaggerConfig = new DocumentBuilder()
+    .setTitle("Restaurant Platform API")
+    .setDescription("Core API for Restaurant Operations SaaS")
+    .setVersion("1.0")
+    .addBearerAuth()
+    .build();
+  const document = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup("api/docs", app, document);
+
+  const port = Number(process.env.API_PORT ?? 4000);
+  await app.listen(port);
+}
+
+void bootstrap();

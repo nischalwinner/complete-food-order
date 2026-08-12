@@ -1,0 +1,55 @@
+import { Injectable, NotFoundException, ForbiddenException } from "@nestjs/common";
+import { PrismaService } from "../prisma/prisma.service";
+import { CreateRestaurantDto } from "./dto/create-restaurant.dto";
+import { UpdateRestaurantDto } from "./dto/update-restaurant.dto";
+import { AuthUserContext } from "../auth/types";
+
+@Injectable()
+export class RestaurantsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async create(ctx: AuthUserContext, dto: CreateRestaurantDto) {
+    // owners create restaurants for themselves
+    const ownerId = ctx.sub;
+    const restaurant = await this.prisma.restaurant.create({
+      data: {
+        name: dto.name,
+        slug: dto.slug,
+        timezone: dto.timezone ?? "UTC",
+        currency: dto.currency ?? "USD",
+        ownerId
+      }
+    });
+
+    return restaurant;
+  }
+
+  async findAll(ctx: AuthUserContext) {
+    // SUPER_ADMIN sees all, restaurant owners/staff see their restaurants
+    if (ctx.globalRole === "SUPER_ADMIN") {
+      return this.prisma.restaurant.findMany();
+    }
+    const ids = ctx.restaurantIds ?? [];
+    return this.prisma.restaurant.findMany({ where: { id: { in: ids } } });
+  }
+
+  async findById(ctx: AuthUserContext, id: string) {
+    const restaurant = await this.prisma.restaurant.findUnique({ where: { id } });
+    if (!restaurant) throw new NotFoundException("Restaurant not found");
+    if (ctx.globalRole !== "SUPER_ADMIN" && !ctx.restaurantIds.includes(restaurant.id)) {
+      throw new ForbiddenException("Access denied");
+    }
+    return restaurant;
+  }
+
+  async update(ctx: AuthUserContext, id: string, dto: UpdateRestaurantDto) {
+    await this.findById(ctx, id);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return this.prisma.restaurant.update({ where: { id }, data: { ...dto } as any });
+  }
+
+  async remove(ctx: AuthUserContext, id: string) {
+    await this.findById(ctx, id);
+    return this.prisma.restaurant.update({ where: { id }, data: { deletedAt: new Date() } });
+  }
+}

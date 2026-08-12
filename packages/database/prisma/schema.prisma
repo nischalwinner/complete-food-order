@@ -1,0 +1,336 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  RESTAURANT_OWNER
+  MANAGER
+  FOH
+  KITCHEN
+  DRIVER
+  CUSTOMER
+}
+
+enum AccountStatus {
+  ACTIVE
+  PENDING_VERIFICATION
+  SUSPENDED
+  DISABLED
+}
+
+enum StaffStatus {
+  ACTIVE
+  INVITED
+  SUSPENDED
+}
+
+enum TableStatus {
+  AVAILABLE
+  RESERVED
+  OCCUPIED
+  WAITING
+  BILL_REQUESTED
+  CLEANING
+  OUT_OF_SERVICE
+}
+
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
+model User {
+  id              String            @id @default(uuid())
+  email           String            @unique
+  passwordHash    String
+  firstName       String
+  lastName        String
+  phone           String?
+  globalRole      UserRole          @default(CUSTOMER)
+  accountStatus   AccountStatus     @default(PENDING_VERIFICATION)
+  emailVerifiedAt DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  deletedAt       DateTime?
+  staffMemberships RestaurantStaff[]
+  restaurantsOwned Restaurant[]
+  refreshTokens   RefreshToken[]
+  auditLogs       AuditLog[]        @relation("AuditActor")
+
+  @@index([globalRole])
+  @@index([accountStatus])
+}
+
+model Restaurant {
+  id             String            @id @default(uuid())
+  name           String
+  slug           String            @unique
+  timezone       String            @default("UTC")
+  currency       String            @default("USD")
+  ownerId        String
+  owner          User              @relation(fields: [ownerId], references: [id])
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  deletedAt      DateTime?
+  branches       Branch[]
+  floorPlans     FloorPlan[]
+  tables         RestaurantTable[]
+  reservations   Reservation[]
+  staffMembers   RestaurantStaff[]
+  menuCategories MenuCategory[]
+  menuItems      MenuItem[]
+  menuModifiers  MenuModifier[]
+
+  @@index([ownerId])
+  @@index([slug])
+}
+
+model Branch {
+  id            String            @id @default(uuid())
+  restaurantId  String
+  name          String
+  code          String
+  addressLine1  String?
+  city          String?
+  country       String?
+  timezone      String            @default("UTC")
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  deletedAt     DateTime?
+  restaurant    Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  staffMembers  RestaurantStaff[]
+  menuCategories MenuCategory[]
+  menuItems     MenuItem[]
+  menuModifiers MenuModifier[]
+  floorPlans    FloorPlan[]
+  tables        RestaurantTable[]
+  reservations  Reservation[]
+
+  @@unique([restaurantId, code])
+  @@index([restaurantId])
+}
+
+model FloorPlan {
+  id            String            @id @default(uuid())
+  restaurantId  String
+  branchId      String?
+  name          String
+  description   String?
+  width         Int               @default(800)
+  height        Int               @default(600)
+  background    String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  deletedAt     DateTime?
+  restaurant    Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch        Branch?           @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  tables        RestaurantTable[]
+
+  @@index([restaurantId])
+  @@index([branchId])
+}
+
+model RestaurantTable {
+  id            String            @id @default(uuid())
+  restaurantId  String
+  branchId      String?
+  floorPlanId   String?
+  tableNumber   String
+  name          String?
+  capacity      Int               @default(2)
+  shape         String            @default("RECTANGLE")
+  width         Int               @default(80)
+  height        Int               @default(80)
+  x             Int               @default(0)
+  y             Int               @default(0)
+  rotation      Int               @default(0)
+  status        TableStatus       @default(AVAILABLE)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  deletedAt     DateTime?
+  restaurant    Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch        Branch?           @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  floorPlan     FloorPlan?        @relation(fields: [floorPlanId], references: [id], onDelete: Cascade)
+  reservations  Reservation[]
+
+  @@unique([restaurantId, tableNumber])
+  @@index([restaurantId, status])
+  @@index([branchId])
+  @@index([floorPlanId])
+}
+
+model Reservation {
+  id               String             @id @default(uuid())
+  restaurantId     String
+  branchId         String?
+  tableId          String?
+  customerName     String
+  customerEmail    String?
+  customerPhone    String?
+  partySize        Int
+  reservationDate  DateTime
+  durationMinutes  Int               @default(90)
+  status           ReservationStatus  @default(PENDING)
+  notes            String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  deletedAt        DateTime?
+  restaurant       Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch           Branch?           @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  table            RestaurantTable?  @relation(fields: [tableId], references: [id], onDelete: SetNull)
+
+  @@index([restaurantId, reservationDate])
+  @@index([branchId, reservationDate])
+  @@index([status])
+}
+
+model MenuCategory {
+  id            String      @id @default(uuid())
+  restaurantId  String
+  branchId      String?
+  name          String
+  slug          String
+  description   String?
+  sortOrder     Int         @default(0)
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  deletedAt     DateTime?
+  restaurant    Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch        Branch?     @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  items         MenuItem[]
+
+  @@unique([restaurantId, slug])
+  @@index([restaurantId, isActive])
+  @@index([branchId])
+}
+
+model MenuItem {
+  id            String              @id @default(uuid())
+  restaurantId  String
+  branchId      String?
+  categoryId    String
+  name          String
+  slug          String
+  description   String?
+  price         Float
+  cost          Float?
+  sku           String?
+  imageUrl      String?
+  isActive      Boolean             @default(true)
+  isFeatured    Boolean             @default(false)
+  sortOrder     Int                 @default(0)
+  allergens     String[]            @default([])
+  tags          String[]            @default([])
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  deletedAt     DateTime?
+  restaurant    Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch        Branch?             @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  category      MenuCategory        @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  modifiers     MenuItemModifier[]
+
+  @@unique([restaurantId, slug])
+  @@index([restaurantId, isActive])
+  @@index([categoryId])
+  @@index([branchId])
+}
+
+model MenuModifier {
+  id            String              @id @default(uuid())
+  restaurantId  String
+  branchId      String?
+  name          String
+  slug          String
+  description   String?
+  price         Float               @default(0)
+  isRequired    Boolean             @default(false)
+  minSelections Int                 @default(0)
+  maxSelections Int                 @default(1)
+  isActive      Boolean             @default(true)
+  sortOrder     Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  deletedAt     DateTime?
+  restaurant    Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch        Branch?             @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  menuItems     MenuItemModifier[]
+
+  @@unique([restaurantId, slug])
+  @@index([restaurantId, isActive])
+  @@index([branchId])
+}
+
+model MenuItemModifier {
+  id           String        @id @default(uuid())
+  menuItemId   String
+  modifierId   String
+  createdAt    DateTime      @default(now())
+  menuItem     MenuItem      @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  modifier     MenuModifier  @relation(fields: [modifierId], references: [id], onDelete: Cascade)
+
+  @@unique([menuItemId, modifierId])
+  @@index([modifierId])
+}
+
+model RestaurantStaff {
+  id            String       @id @default(uuid())
+  restaurantId  String
+  branchId      String?
+  userId        String
+  role          UserRole
+  permissions   Json?
+  status        StaffStatus  @default(INVITED)
+  joinedAt      DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  deletedAt     DateTime?
+  restaurant    Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch        Branch?      @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, userId, branchId])
+  @@index([restaurantId, role])
+  @@index([branchId])
+  @@index([userId])
+}
+
+model RefreshToken {
+  id         String   @id @default(uuid())
+  userId     String
+  tokenHash  String
+  userAgent  String?
+  ipAddress  String?
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([revokedAt])
+}
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  actorUserId   String?
+  action        String
+  resourceType  String
+  resourceId    String
+  restaurantId  String?
+  branchId      String?
+  metadata      Json?
+  createdAt     DateTime @default(now())
+  actor         User?    @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([restaurantId, branchId, createdAt])
+  @@index([resourceType, resourceId])
+}

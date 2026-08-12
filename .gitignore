@@ -1,0 +1,10 @@
+node_modules
+.turbo
+dist
+.next
+coverage
+.expo
+.env
+.env.local
+*.log
+pnpm-lock.yaml
