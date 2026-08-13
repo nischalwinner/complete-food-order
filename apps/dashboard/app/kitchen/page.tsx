@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { AppShell } from "../components/app-shell";
 import { AuthGuard } from "../components/auth-guard";
-import { apiFetch, getAuthToken } from "../lib/api";
+import { apiFetch, getAccessToken } from "../lib/api";
 
 type MenuItem = {
   id: string;
@@ -54,7 +54,7 @@ export default function KitchenPage(): JSX.Element {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const token = getAuthToken();
+    const token = getAccessToken();
     if (!token) {
       setError("Sign in to access the kitchen display.");
       setLoading(false);

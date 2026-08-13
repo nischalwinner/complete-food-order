@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
-import { clearAuthToken, getAuthToken } from "../lib/api";
+import { clearAuthTokens, getAccessToken, apiFetch, getRoleFromToken } from "../lib/api";
 
 type AppShellProps = {
   children: ReactNode;
@@ -35,16 +35,37 @@ export function AppShell({ children, title, description }: AppShellProps): JSX.E
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string | null>(null);
+  const [userName, setUserName] = useState<string | null>(null);
+  const [userRole, setUserRole] = useState<string | null>(null);
 
   useEffect(() => {
-    setIsLoggedIn(Boolean(getAuthToken()));
+    const token = getAccessToken();
+    setIsLoggedIn(Boolean(token));
     const storedId = typeof window !== "undefined" ? window.localStorage.getItem("selectedRestaurantId") : null;
     setSelectedRestaurantId(storedId);
-    setMounted(true);
+
+    async function loadMe() {
+      if (!token) {
+        setMounted(true);
+        return;
+      }
+      try {
+        const me = await apiFetch<{ sub: string; email: string; globalRole: string; }>("/auth/me");
+        setUserName(me.email ?? "");
+        setUserRole(me.globalRole ?? null);
+      } catch {
+        // ignore - user will be treated as logged out if fetch fails
+        setIsLoggedIn(false);
+      } finally {
+        setMounted(true);
+      }
+    }
+
+    void loadMe();
   }, []);
 
   function handleLogout(): void {
-    clearAuthToken();
+    clearAuthTokens();
     setIsLoggedIn(false);
     router.push("/login");
   }
@@ -115,10 +136,10 @@ export function AppShell({ children, title, description }: AppShellProps): JSX.E
             <button type="button" className="ui-button ui-button-primary">New Order</button>
             <button type="button" className="icon-button" aria-label="Notifications">🔔</button>
             <div className="user-pill">
-              <div className="user-avatar">AO</div>
+              <div className="user-avatar">{userName ? userName.charAt(0).toUpperCase() : "U"}</div>
               <div>
-                <div style={{ fontWeight: 700 }}>Admin</div>
-                <small style={{ color: "var(--text-500)" }}>Manager</small>
+                <div style={{ fontWeight: 700 }}>{userName ?? "Guest"}</div>
+                <small style={{ color: "var(--text-500)" }}>{userRole ?? "—"}</small>
               </div>
             </div>
             {isLoggedIn ? (

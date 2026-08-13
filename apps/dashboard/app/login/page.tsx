@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import { Button, Card, StatusBadge } from "@restaurant-platform/ui";
 import { AppShell } from "../components/app-shell";
-import { apiFetch, getAuthToken, getRoleFromToken, getRoleLandingPath, setAuthToken } from "../lib/api";
+import { apiFetch, getAccessToken, getRoleFromToken, getRoleLandingPath, setAuthTokens } from "../lib/api";
 
 type LoginResponse = {
   accessToken: string;
@@ -39,7 +39,7 @@ export default function LoginPage(): JSX.Element {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    const token = getAuthToken();
+    const token = getAccessToken();
     const role = getRoleFromToken(token);
     if (token && role) {
       router.replace(getRoleLandingPath(role));
@@ -56,7 +56,7 @@ export default function LoginPage(): JSX.Element {
         method: "POST",
         body: JSON.stringify({ email, password })
       });
-      setAuthToken(payload.accessToken);
+      setAuthTokens(payload.accessToken, payload.refreshToken);
       const role = getRoleFromToken(payload.accessToken);
       router.replace(getRoleLandingPath(role));
     } catch (error) {

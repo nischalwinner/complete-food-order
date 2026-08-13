@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
-import { getAuthToken, getRoleFromToken, getRoleLandingPath } from "../lib/api";
+import { getAccessToken, getRoleFromToken, getRoleLandingPath } from "../lib/api";
 
 type AuthGuardProps = {
   children: ReactNode;
@@ -15,7 +15,7 @@ export function AuthGuard({ children, allowedRoles }: AuthGuardProps): JSX.Eleme
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    const currentToken = getAuthToken();
+    const currentToken = getAccessToken();
     setToken(currentToken);
     setMounted(true);
   }, []);

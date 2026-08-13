@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { AppShell } from "../components/app-shell";
 import { AuthGuard } from "../components/auth-guard";
-import { apiFetch, getAuthToken } from "../lib/api";
+import { apiFetch, getAccessToken } from "../lib/api";
 
 type MenuCategory = {
   id: string;
@@ -44,7 +44,7 @@ export default function MenuPage(): JSX.Element {
   }
 
   useEffect(() => {
-    const token = getAuthToken();
+    const token = getAccessToken();
     const selectedRestaurantId = window.localStorage.getItem("selectedRestaurantId");
 
     if (!token) {
