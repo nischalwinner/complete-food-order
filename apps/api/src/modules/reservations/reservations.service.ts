@@ -6,6 +6,16 @@ import { CreateFloorPlanDto } from "./dto/create-floor-plan.dto";
 import { CreateReservationDto } from "./dto/create-reservation.dto";
 import { CreateTableDto } from "./dto/create-table.dto";
 
+export function reservationOverlaps(
+  start: Date,
+  end: Date,
+  existingStart: Date,
+  existingDurationMinutes: number
+): boolean {
+  const existingEnd = new Date(existingStart.getTime() + existingDurationMinutes * 60000);
+  return existingStart < end && existingEnd > start;
+}
+
 @Injectable()
 export class ReservationsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -237,8 +247,12 @@ export class ReservationsService {
       });
 
       const hasOverlap = existingReservations.some((existingReservation) => {
-        const existingEnd = new Date(existingReservation.reservationDate.getTime() + existingReservation.durationMinutes * 60000);
-        return existingReservation.reservationDate < endTime && existingEnd > reservationDate;
+        return reservationOverlaps(
+          reservationDate,
+          endTime,
+          existingReservation.reservationDate,
+          existingReservation.durationMinutes
+        );
       });
 
       if (hasOverlap) {

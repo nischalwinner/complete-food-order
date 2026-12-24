@@ -11,6 +11,8 @@ import { BranchesModule } from "./modules/branches/branches.module";
 import { StaffModule } from "./modules/staff/staff.module";
 import { MenuModule } from "./modules/menu/menu.module";
 import { ReservationsModule } from "./modules/reservations/reservations.module";
+import { FloorsModule } from "./modules/floors/floors.module";
+import { TablesModule } from "./modules/tables/tables.module";
 
 @Module({
   imports: [
@@ -31,7 +33,9 @@ import { ReservationsModule } from "./modules/reservations/reservations.module";
     BranchesModule,
     StaffModule,
     MenuModule,
-    ReservationsModule
+    ReservationsModule,
+    FloorsModule,
+    TablesModule
   ]
 })
 export class AppModule {}
