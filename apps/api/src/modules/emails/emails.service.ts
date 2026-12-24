@@ -15,11 +15,11 @@ function escapeHtml(value: string): string {
 
 export function renderHtml(restaurantName: string, body: string): string {
   const content = escapeHtml(body)
-    .replace(/https?:\/\/[^\s<]+/g, (url) => `<a href="${url}" style="color:#1d5b45">${url}</a>`)
+    .replace(/https?:\/\/[^\s<]+/g, (url) => `<a href="${url}" style="color:#223e92">${url}</a>`)
     .replace(/\n/g, "<br>");
   return `<!doctype html><html><body style="margin:0;background:#f4f3ee;padding:24px;font-family:Arial,sans-serif;color:#20241f">
 <div style="max-width:560px;margin:0 auto;background:#fff;border-radius:12px;padding:28px">
-<div style="font-size:20px;font-weight:700;margin-bottom:16px;color:#1d5b45">${escapeHtml(restaurantName)}</div>
+<div style="font-size:20px;font-weight:700;margin-bottom:16px;color:#223e92">${escapeHtml(restaurantName)}</div>
 <div style="font-size:15px;line-height:1.6">${content}</div></div></body></html>`;
 }
 

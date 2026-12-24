@@ -17,6 +17,11 @@ export type Restaurant = {
   minimumOrder: number;
   prepMinutes: number;
   maxPartySize: number;
+  /** Online groups bigger than this leave a card. Null when off. */
+  cardGuaranteeOver: number | null;
+  /** Per guest, in minor units. */
+  noShowFee: number;
+  cancelNoticeHours: number;
   openingHours: DayHours[] | null;
   surchargeRate: number;
   surchargeSundays: boolean;
@@ -99,6 +104,12 @@ export type Booking = {
   status: BookingStatus;
   seatedAt: string | null;
   notes: string | null;
+  cancelledAt: string | null;
+  /** Set while an online booking waits for the guest to add a card. */
+  holdUntil: string | null;
+  cardStatus: "NONE" | "WAITING" | "SAVED" | "CHARGED";
+  feeTotal: number | null;
+  feeNoticeHours: number | null;
 };
 
 export type TableStatus = "AVAILABLE" | "RESERVED" | "OCCUPIED" | "WAITING" | "BILL_REQUESTED" | "CLEANING" | "OUT_OF_SERVICE";

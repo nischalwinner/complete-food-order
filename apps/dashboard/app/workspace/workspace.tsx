@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Logo } from "../kit/logo";
 import { Btn, Empty, LoadState, NoticeProvider, Sheet } from "../kit/kit";
 import { clearAuthTokens, getAccessToken, SIGNED_OUT_EVENT } from "../lib/api";
 import type { Restaurant, Summary } from "../lib/types";
@@ -223,6 +224,7 @@ function Shell({ me, restaurant, restaurants, reloadRestaurants, selectRestauran
     <WorkspaceContext.Provider value={value}>
       <div className="w-app">
         <nav className="w-rail" aria-label="Main">
+          <span className="w-rail-logo"><Logo size={52} /></span>
           {bar.map(({ view: target, label, icon: Icon }) => (
             <button key={target} type="button" aria-current={view === target ? "page" : undefined} onClick={() => go(target)}>
               <Icon size={26} aria-hidden="true" />

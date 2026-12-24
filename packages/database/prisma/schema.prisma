@@ -113,6 +113,12 @@ model Restaurant {
   surchargeSundays      Boolean @default(false)
   /// Local dates such as public holidays: ["2026-12-25"].
   surchargeDates        Json?
+  /// Online bookings for more guests than this leave a card. Null turns it off.
+  cardGuaranteeOver     Int?
+  /// Charged per guest after a no-show or a late cancellation, in minor units.
+  noShowFee             Int     @default(1500)
+  /// Guests can cancel for free until this many hours before the booking.
+  cancelNoticeHours     Int     @default(8)
 
   @@index([ownerId])
   @@index([slug])
@@ -207,6 +213,20 @@ model Reservation {
   status          ReservationStatus @default(PENDING)
   notes           String?
   seatedAt        DateTime?
+  cancelledAt     DateTime?
+  /// Lets the guest open their own booking page. Only set when they may.
+  manageToken     String?           @unique
+  /// Set while an online booking waits for the guest's card. After this time it is released.
+  holdUntil       DateTime?
+  cardStatus      BookingCardStatus @default(NONE)
+  /// The terms the guest agreed to, kept even if the restaurant's settings change.
+  feeTotal        Int?
+  feeNoticeHours  Int?
+  feeAttempts     Int               @default(0)
+  stripeSetupId   String?           @unique
+  stripeCustomerId      String?
+  stripePaymentMethodId String?
+  feeIntentId     String?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
   deletedAt       DateTime?
@@ -217,6 +237,14 @@ model Reservation {
   @@index([restaurantId, reservationDate])
   @@index([branchId, reservationDate])
   @@index([status])
+  @@index([holdUntil])
+}
+
+enum BookingCardStatus {
+  NONE
+  WAITING
+  SAVED
+  CHARGED
 }
 
 model MenuCategory {

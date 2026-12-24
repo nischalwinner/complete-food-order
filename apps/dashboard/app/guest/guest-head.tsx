@@ -1,8 +1,12 @@
+"use client";
+
 import Link from "next/link";
 import { MapPin, Phone } from "lucide-react";
+import { useEmbed } from "./embed";
 import type { GuestRestaurant } from "./guest";
 
 export function GuestHead({ restaurant, page }: { restaurant: GuestRestaurant; page: "order" | "book" }): JSX.Element {
+  useEmbed();
   return (
     <header className="g-head">
       <div className="g-width">

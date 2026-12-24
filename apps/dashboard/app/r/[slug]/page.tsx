@@ -5,10 +5,11 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import "../../guest/guest.css";
 import type { GuestItem, GuestRestaurant } from "../../guest/guest";
+import { goToPayment } from "../../guest/embed";
 import { GuestHead } from "../../guest/guest-head";
 import { Btn, Choice, Empty, Field, Input, LoadState, NoticeProvider, Sheet, Stepper, useNotice } from "../../kit/kit";
 import { send } from "../../lib/api";
-import { money } from "../../lib/format";
+import { localId, money } from "../../lib/format";
 import { useLoad } from "../../lib/use-load";
 
 type Line = { key: string; itemId: string; name: string; unitPrice: number; quantity: number; modifierIds: string[]; extras: string[]; notes: string };
@@ -38,16 +39,22 @@ function Ordering({ restaurant }: { restaurant: GuestRestaurant }): JSX.Element 
     document.title = `Order from ${restaurant.name}`;
   }, [restaurant.name]);
   useEffect(() => {
+    // Storage can be blocked inside another website. The basket then lasts until the page closes.
     try {
       const saved = JSON.parse(window.sessionStorage.getItem(storageKey) ?? "[]") as Line[];
       setLines(saved);
     } catch {
-      window.sessionStorage.removeItem(storageKey);
+      setLines([]);
     }
     setRestored(true);
   }, [storageKey]);
   useEffect(() => {
-    if (restored) window.sessionStorage.setItem(storageKey, JSON.stringify(lines));
+    if (!restored) return;
+    try {
+      window.sessionStorage.setItem(storageKey, JSON.stringify(lines));
+    } catch {
+      // The basket still works without being saved.
+    }
   }, [restored, lines, storageKey]);
 
   const current = lines.filter((line) => items.some((item) => item.id === line.itemId));
@@ -133,7 +140,7 @@ function ItemSheet({ item, currency, onAdd, onClose }: { item: GuestItem; curren
   const unitPrice = item.price + extras.reduce((sum, extra) => sum + extra.price, 0);
   return (
     <Sheet title={item.name} onClose={onClose} footer={
-      <Btn tone="main" size="large" wide onClick={() => onAdd({ key: crypto.randomUUID(), itemId: item.id, name: item.name, unitPrice, quantity, modifierIds: picked, extras: extras.map((extra) => extra.name), notes: notes.trim() })}>Add {money(unitPrice * quantity, currency)}</Btn>
+      <Btn tone="main" size="large" wide onClick={() => onAdd({ key: localId(), itemId: item.id, name: item.name, unitPrice, quantity, modifierIds: picked, extras: extras.map((extra) => extra.name), notes: notes.trim() })}>Add {money(unitPrice * quantity, currency)}</Btn>
     }>
       {item.description ? <p>{item.description}</p> : null}
       {item.allergens?.length ? <p><strong>Contains:</strong> {item.allergens.join(", ")}</p> : null}
@@ -179,7 +186,7 @@ function Checkout({ restaurant, lines, subtotal, onPlaced, onClose }: { restaura
         items: lines.map((line) => ({ menuItemId: line.itemId, quantity: line.quantity, modifierIds: line.modifierIds, ...(line.notes ? { notes: line.notes } : {}) }))
       });
       onPlaced();
-      if (placed.checkoutUrl) window.location.assign(placed.checkoutUrl);
+      if (placed.checkoutUrl) goToPayment(placed.checkoutUrl);
       else router.push(`/order/${placed.trackingToken}`);
     });
     if (!worked) setBusy(false);

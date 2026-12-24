@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma, Reservation, ReservationStatus, TableStatus } from "@prisma/client";
+import { BookingCardStatus, Prisma, Reservation, ReservationStatus, TableStatus } from "@prisma/client";
 import { releaseTable } from "../common/tables";
 import { EmailsService } from "../emails/emails.service";
 import { PrismaService } from "../prisma/prisma.service";
@@ -306,7 +306,7 @@ export class ReservationsService {
   }
 
   /** Saves a booking whose restaurant, branch and table have already been checked. */
-  async insertReservation(data: NewReservation, options = { alertRestaurant: true }) {
+  async insertReservation(data: NewReservation, options: { alertRestaurant: boolean; notify?: boolean } = { alertRestaurant: true }) {
     const reservation = await this.prisma.$transaction(async (tx) => {
       if (data.tableId && ACTIVE_STATUSES.includes(data.status)) {
         await this.lockTable(tx, data.tableId);
@@ -319,7 +319,7 @@ export class ReservationsService {
         include: { branch: true, table: true }
       });
     });
-    await this.sendEmails(reservation, options.alertRestaurant);
+    if (options.notify !== false) await this.sendEmails(reservation, options.alertRestaurant);
     return reservation;
   }
 
@@ -328,7 +328,7 @@ export class ReservationsService {
     await tx.restaurantTable.update({ where: { id: tableId }, data: { status: TableStatus.OCCUPIED } });
   }
 
-  private async sendEmails(reservation: Reservation, alertRestaurant: boolean): Promise<void> {
+  async sendEmails(reservation: Reservation, alertRestaurant: boolean): Promise<void> {
     const restaurant = await this.prisma.restaurant.findUnique({ where: { id: reservation.restaurantId } });
     if (!restaurant) return;
     const email = guestBookingEmail(reservation, restaurant);
@@ -385,13 +385,21 @@ export class ReservationsService {
 
       const seated = status === ReservationStatus.SEATED;
       if (seated) await this.occupyTable(tx, tableId);
+      const cancelled = status === ReservationStatus.CANCELLED;
 
       const saved = await tx.reservation.update({
         where: { id },
         data: {
           ...(seated && !current.seatedAt ? { seatedAt: new Date() } : {}),
+          cancelledAt: cancelled ? current.cancelledAt ?? new Date() : null,
+          // Once staff decide on a booking it no longer expires while waiting for a card.
+          ...(status !== current.status ? { holdUntil: null } : {}),
           ...(dto.branchId !== undefined ? { branchId: dto.branchId ?? null } : {}),
           ...(dto.partySize !== undefined ? { partySize: dto.partySize } : {}),
+          // A smaller group owes less. A bigger one still owes only what the guest agreed to.
+          ...(dto.partySize !== undefined && dto.partySize < current.partySize && current.feeTotal !== null && current.cardStatus !== BookingCardStatus.CHARGED
+            ? { feeTotal: Math.round((current.feeTotal * dto.partySize) / current.partySize) }
+            : {}),
           ...(dto.notes !== undefined ? { notes: dto.notes ?? null } : {}),
           tableId: tableId ?? null,
           reservationDate,

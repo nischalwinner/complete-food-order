@@ -316,7 +316,7 @@ export class OrdersService {
         select: { partySize: true }
       }),
       this.prisma.reservation.count({
-        where: { restaurantId, deletedAt: null, status: ReservationStatus.PENDING, reservationDate: { gte: new Date() } }
+        where: { restaurantId, deletedAt: null, status: ReservationStatus.PENDING, holdUntil: null, reservationDate: { gte: new Date() } }
       })
     ]);
     const openCount = (status: OrderStatus) => open.find((row) => row.status === status)?._count ?? 0;

@@ -40,6 +40,12 @@ export class PlaceOrderDto extends OrderLinesDto {
 }
 
 export class PlaceBookingDto {
+  /** The total fee shown to the guest when they agreed to the card terms, in minor units. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  acceptedFee?: number;
+
   @IsDateString()
   time: string;
 

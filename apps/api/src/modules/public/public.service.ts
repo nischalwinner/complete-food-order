@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { OrderSource, OrderStatus, OrderType, ReservationStatus, Restaurant, TableStatus } from "@prisma/client";
 import { formatMinor, toMinor } from "../common/money";
@@ -5,6 +6,7 @@ import { surchargeRateAt } from "../common/surcharge";
 import { addDays, bookingSlots, isOpenAt, localParts, parseHours } from "../common/time";
 import { OrdersService, subtotalOf } from "../orders/orders.service";
 import { PaymentsService } from "../orders/payments.service";
+import { GuaranteesService } from "../reservations/guarantees.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { reservationOverlaps, ReservationsService } from "../reservations/reservations.service";
 import { PlaceBookingDto, PlaceOrderDto } from "./dto/public.dto";
@@ -19,7 +21,8 @@ export class PublicService {
     private readonly prisma: PrismaService,
     private readonly orders: OrdersService,
     private readonly payments: PaymentsService,
-    private readonly reservations: ReservationsService
+    private readonly reservations: ReservationsService,
+    private readonly guarantees: GuaranteesService
   ) {}
 
   private async findRestaurant(slug: string): Promise<Restaurant> {
@@ -64,6 +67,7 @@ export class PublicService {
       surchargeRate: surchargeRateAt(restaurant, new Date()),
       prepMinutes: restaurant.prepMinutes,
       maxPartySize: restaurant.maxPartySize,
+      cardGuarantee: this.guarantees.termsFor(restaurant),
       onlinePaymentsAvailable: this.payments.onlinePaymentsAvailable(),
       categories: categories.map((category) => ({
         id: category.id,
@@ -224,6 +228,12 @@ export class PublicService {
     const slot = candidates.find((candidate) => candidate.time.getTime() === time.getTime());
     if (!slot) throw new BadRequestException("That time isn't available. Please choose another.");
 
+    const guarantee = this.guarantees.termsFor(restaurant);
+    const feeTotal = guarantee && dto.partySize > guarantee.over ? guarantee.feePerPerson * dto.partySize : null;
+    if (feeTotal !== null && dto.acceptedFee !== feeTotal) {
+      throw new ConflictException("Please check the booking terms again. Reload the page to see the current fee.");
+    }
+
     for (const tableId of slot.tableIds) {
       try {
         const booking = await this.reservations.insertReservation({
@@ -235,10 +245,13 @@ export class PublicService {
           partySize: dto.partySize,
           reservationDate: time,
           durationMinutes: BOOKING_MINUTES,
-          status: restaurant.autoConfirmBookings ? ReservationStatus.CONFIRMED : ReservationStatus.PENDING,
-          notes: dto.notes?.trim() || null
-        });
-        return { status: booking.status, time: booking.reservationDate, partySize: booking.partySize };
+          status: restaurant.autoConfirmBookings && feeTotal === null ? ReservationStatus.CONFIRMED : ReservationStatus.PENDING,
+          notes: dto.notes?.trim() || null,
+          manageToken: randomUUID(),
+          ...(guarantee && feeTotal !== null ? this.guarantees.holdFields(feeTotal, guarantee.noticeHours) : {})
+        }, { alertRestaurant: true, notify: feeTotal === null });
+        const result = { status: booking.status, time: booking.reservationDate, partySize: booking.partySize, manageToken: booking.manageToken };
+        return { ...result, cardUrl: feeTotal === null ? null : await this.guarantees.startHold(booking) };
       } catch (error) {
         // Someone else took this table a moment ago, so try the next one.
         if (!(error instanceof ConflictException)) throw error;

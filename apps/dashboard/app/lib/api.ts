@@ -13,14 +13,22 @@ export function getApiBase(): string {
   return API_BASE;
 }
 
-export function getAccessToken(): string | null {
+/** Browsers can block storage for guest pages shown inside another website. */
+function readStored(key: string): string | null {
   if (typeof window === "undefined") return null;
-  return window.localStorage.getItem("demoAccessToken");
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function getAccessToken(): string | null {
+  return readStored("demoAccessToken");
 }
 
 export function getRefreshToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem("demoRefreshToken");
+  return readStored("demoRefreshToken");
 }
 
 export function setAuthTokens(accessToken: string, refreshToken: string): void {

@@ -4,7 +4,7 @@ import { Plus, Search, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Btn, Choice, Empty, Field, Input, LoadState, MoneyPad, Sheet, Stepper, useNotice } from "../kit/kit";
 import { apiFetch, send } from "../lib/api";
-import { money, toMinor } from "../lib/format";
+import { localId, money, toMinor } from "../lib/format";
 import { type Category, type MenuItem, type Modifier, type Order, ORDER_TYPE_LABEL, type OrderType, type Table, tableLabel } from "../lib/types";
 import { useLoad } from "../lib/use-load";
 import { type SellTarget, useWorkspace } from "./context";
@@ -88,7 +88,7 @@ export function SellView({ target, clearTarget }: { target: SellTarget | null; c
 
   function tap(item: MenuItem): void {
     const line: Line = {
-      key: crypto.randomUUID(), menuItemId: item.id, name: item.name, unitPrice: toMinor(item.price, currency), quantity: 1, modifiers: [], notes: ""
+      key: localId(), menuItemId: item.id, name: item.name, unitPrice: toMinor(item.price, currency), quantity: 1, modifiers: [], notes: ""
     };
     if (activeExtras(item).length) {
       setEditing({ line, item, isNew: true });
@@ -217,7 +217,7 @@ export function SellView({ target, clearTarget }: { target: SellTarget | null; c
 
       {editing ? <LineSheet {...editing} currency={currency} onSave={(line) => { saveLine(line); setEditing(null); }} onClose={() => setEditing(null)} /> : null}
       {customOpen ? <CustomSheet currency={currency} onAdd={(name, unitPrice) => {
-        saveLine({ key: crypto.randomUUID(), menuItemId: null, name, unitPrice, quantity: 1, modifiers: [], notes: "" });
+        saveLine({ key: localId(), menuItemId: null, name, unitPrice, quantity: 1, modifiers: [], notes: "" });
         setCustomOpen(false);
       }} onClose={() => setCustomOpen(false)} /> : null}
       {detailsOpen ? (

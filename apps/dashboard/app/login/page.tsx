@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import "../guest/guest.css";
 import { Btn, Field, Input } from "../kit/kit";
+import { APP_NAME, Logo } from "../kit/logo";
 import { getAccessToken, getRoleFromToken, getRoleLandingPath, send, setAuthTokens } from "../lib/api";
 
 // Demo accounts exist only in the seeded development database.
@@ -43,7 +44,7 @@ export default function LoginPage(): JSX.Element {
 
   return (
     <main className="g-page g-login">
-      <div className="g-login-side"><Link href="/">RestaurantOS</Link><p>Ready for service.</p></div>
+      <div className="g-login-side"><Link href="/"><Logo size={48} /> {APP_NAME}</Link><p>Ready for service.</p></div>
       <div className="g-login-main">
         <div>
           <h1>Sign in</h1>

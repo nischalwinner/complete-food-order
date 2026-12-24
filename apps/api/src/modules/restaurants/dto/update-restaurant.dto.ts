@@ -115,6 +115,26 @@ export class UpdateRestaurantDto extends PartialType(CreateRestaurantDto) {
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { each: true })
   surchargeDates?: string[];
 
+  /** Online bookings for more guests than this leave a card. Null turns it off. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  cardGuaranteeOver?: number | null;
+
+  /** Per guest, in minor units. */
+  @IsOptional()
+  @IsInt()
+  @Min(100)
+  @Max(1_000_000)
+  noShowFee?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(168)
+  cancelNoticeHours?: number;
+
   @IsOptional()
   @IsArray()
   @ArrayMinSize(7)

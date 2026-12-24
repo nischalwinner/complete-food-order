@@ -1,4 +1,4 @@
-import type { DayHours, OrderType } from "../lib/types";
+import type { Booking, BookingStatus, DayHours, OrderType } from "../lib/types";
 
 export type GuestItem = {
   id: string;
@@ -29,9 +29,30 @@ export type GuestRestaurant = {
   surchargeRate: number;
   prepMinutes: number;
   maxPartySize: number;
+  cardGuarantee: { over: number; feePerPerson: number; noticeHours: number } | null;
   onlinePaymentsAvailable: boolean;
   categories: Array<{ id: string; name: string; description: string | null; items: GuestItem[] }>;
 };
+
+export type GuestBooking = {
+  status: BookingStatus;
+  time: string;
+  partySize: number;
+  customerName: string;
+  cardStatus: Booking["cardStatus"];
+  feeTotal: number | null;
+  feeNoticeHours: number | null;
+  holdUntil: string | null;
+  /** While the booking is open: whether cancelling now would cost the fee. */
+  feeAppliesNow: boolean;
+  canCancel: boolean;
+  restaurant: { name: string; slug: string; phone: string | null; address: string | null; timezone: string; currency: string };
+};
+
+/** A booking time on the restaurant's clock. */
+export function bookingTime(iso: string, timeZone: string): string {
+  return new Date(iso).toLocaleString(undefined, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone });
+}
 
 export type TrackedOrder = {
   number: number;

@@ -188,6 +188,10 @@ async function main(): Promise<void> {
           phone: "02 8021 1010",
           onlineOrderingEnabled: true,
           onlineBookingEnabled: true,
+          // Groups of more than 6 leave a card: $15 each for a no-show or under 8 hours' notice.
+          cardGuaranteeOver: 6,
+          noShowFee: 1500,
+          cancelNoticeHours: 8,
           // From the menu cover: 10% on Sundays and public holidays. Dates are for New South Wales.
           surchargeRate: 1000,
           surchargeSundays: true,

@@ -114,16 +114,19 @@ export class PaymentsService {
     }
   }
 
-  async handleWebhook(rawBody: Buffer, signature: string): Promise<void> {
+  /** Returns the checkout id when it isn't an order payment, so bookings can handle it. */
+  async handleWebhook(rawBody: Buffer, signature: string): Promise<string | null> {
     let sessionId: string | null;
     try {
       sessionId = this.stripe.sessionIdFromWebhook(rawBody, signature);
     } catch {
       throw new BadRequestException("Invalid webhook signature");
     }
-    if (!sessionId) return;
+    if (!sessionId) return null;
     const payment = await this.prisma.payment.findUnique({ where: { stripeSessionId: sessionId } });
-    if (payment?.state === PaymentState.PENDING) await this.sync(payment);
+    if (!payment) return sessionId;
+    if (payment.state === PaymentState.PENDING) await this.sync(payment);
+    return null;
   }
 
   async refund(ctx: AuthUserContext, orderId: string, paymentId: string): Promise<void> {

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import "../../guest/guest.css";
+import { goToPayment, useEmbed } from "../../guest/embed";
 import type { TrackedOrder } from "../../guest/guest";
 import { Btn, LoadState, NoticeProvider, useNotice } from "../../kit/kit";
 import { send } from "../../lib/api";
@@ -13,6 +14,7 @@ const STAGES = ["NEW", "PREPARING", "READY", "COMPLETED"] as const;
 
 export default function TrackPage({ params }: { params: { token: string } }): JSX.Element {
   const path = `/public/orders/${encodeURIComponent(params.token)}`;
+  useEmbed();
   const loaded = useLoad<TrackedOrder>(path, 8000);
   return (
     <NoticeProvider>
@@ -35,7 +37,7 @@ function Tracked({ order, path }: { order: TrackedOrder; path: string }): JSX.El
 
   async function pay(): Promise<void> {
     setBusy(true);
-    const worked = await notice.attempt(async () => window.location.assign((await send<{ checkoutUrl: string }>("POST", `${path}/pay`)).checkoutUrl));
+    const worked = await notice.attempt(async () => goToPayment((await send<{ checkoutUrl: string }>("POST", `${path}/pay`)).checkoutUrl));
     if (!worked) setBusy(false);
   }
 

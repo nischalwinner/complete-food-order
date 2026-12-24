@@ -68,3 +68,11 @@ export function minutesSince(iso: string, now = Date.now()): number {
 export function duration(minutes: number): string {
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
+
+let lastId = 0;
+
+/** A key that is unique on this page. crypto.randomUUID is missing on sites without HTTPS. */
+export function localId(): string {
+  lastId += 1;
+  return `${Date.now().toString(36)}-${lastId}-${Math.random().toString(36).slice(2, 8)}`;
+}

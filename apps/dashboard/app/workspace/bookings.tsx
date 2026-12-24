@@ -7,7 +7,8 @@ import { send } from "../lib/api";
 import { addDays, dayLabel, localParts, minutesSince, zonedToUtc } from "../lib/format";
 import type { Booking, Table, WaitlistEntry } from "../lib/types";
 import { useLoad } from "../lib/use-load";
-import { BOOKING_LABEL, BOOKING_TONE, type BookingDraft, BookingSheet, byNumber, SeatSheet, WaitlistAdd } from "./booking-sheets";
+import { cardNote } from "./booking-card";
+import { bookingState, type BookingDraft, BookingSheet, byNumber, SeatSheet, WaitlistAdd } from "./booking-sheets";
 import { useWorkspace } from "./context";
 import { useNow } from "./home";
 import { ViewHead } from "./view-head";
@@ -126,9 +127,9 @@ function BookingList({ bookings, tables, timezone, onOpen }: { bookings: Booking
             <b className="w-time">{localParts(new Date(booking.reservationDate), timezone).time}</b>
             <div>
               <strong>{booking.customerName}</strong>
-              <small>{booking.partySize} guests, {booking.tableId ? `table ${tables.find((table) => table.id === booking.tableId)?.tableNumber ?? "removed"}` : "no table yet"}{booking.notes ? `. ${booking.notes}` : ""}</small>
+              <small>{booking.partySize} guests, {booking.tableId ? `table ${tables.find((table) => table.id === booking.tableId)?.tableNumber ?? "removed"}` : "no table yet"}{cardNote(booking) ? `, ${cardNote(booking)}` : ""}{booking.notes ? `. ${booking.notes}` : ""}</small>
             </div>
-            <Pill tone={BOOKING_TONE[booking.status]}>{BOOKING_LABEL[booking.status]}</Pill>
+            <Pill tone={bookingState(booking).tone}>{bookingState(booking).label}</Pill>
           </button>
         </li>
       ))}
@@ -246,7 +247,7 @@ function Timeline({ date, now, bookings, tables, onOpen, onNew, onMoved }: {
                   onClick={() => { if (!dragged.current) onOpen(booking); }}
                 >
                   <strong>{booking.customerName}</strong>
-                  <small>{localParts(new Date(start), timezone).time}, {booking.partySize} guests, {BOOKING_LABEL[booking.status].toLowerCase()}</small>
+                  <small>{localParts(new Date(start), timezone).time}, {booking.partySize} guests, {bookingState(booking).label.toLowerCase()}</small>
                 </button>
               );
             })}

@@ -7,6 +7,6 @@ import { StripeGateway } from "./stripe.gateway";
 @Module({
   controllers: [OrdersController],
   providers: [OrdersService, PaymentsService, StripeGateway],
-  exports: [OrdersService, PaymentsService]
+  exports: [OrdersService, PaymentsService, StripeGateway]
 })
 export class OrdersModule {}

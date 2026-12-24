@@ -3,9 +3,11 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Btn, Field, Input, MoneyInput, Pill, Sheet, Toggle, useNotice } from "../kit/kit";
 import { send } from "../lib/api";
+import { money } from "../lib/format";
 import type { DayHours, Restaurant } from "../lib/types";
 import { useLoad } from "../lib/use-load";
 import { useWorkspace } from "./context";
+import { WidgetSetup } from "./widget-setup";
 import { ViewHead } from "./view-head";
 
 export type Branch = { id: string; restaurantId: string; name: string; code: string; city: string | null; country: string | null };
@@ -76,6 +78,7 @@ export function SettingsView(): JSX.Element {
         timezone: form.timezone, currency: form.currency.toUpperCase(),
         onlineOrderingEnabled: form.onlineOrderingEnabled, onlineBookingEnabled: form.onlineBookingEnabled, autoConfirmBookings: form.autoConfirmBookings,
         deliveryEnabled: form.deliveryEnabled, deliveryFee: form.deliveryFee, minimumOrder: form.minimumOrder, prepMinutes: form.prepMinutes, maxPartySize: form.maxPartySize,
+        cardGuaranteeOver: form.cardGuaranteeOver, noShowFee: form.noShowFee, cancelNoticeHours: form.cancelNoticeHours,
         surchargeRate: form.surchargeRate, surchargeSundays: form.surchargeSundays, surchargeDates: dates,
         ...(hours ? { openingHours: hours } : {})
       });
@@ -145,6 +148,19 @@ export function SettingsView(): JSX.Element {
           <PublicLink path={`/r/${restaurant.slug}/book`} live={restaurant.onlineBookingEnabled} />
           <Toggle label="Confirm bookings automatically" hint="When off, you confirm each one yourself." checked={form.autoConfirmBookings} onChange={(value) => set("autoConfirmBookings", value)} />
           <Field label="Largest group online"><Input type="number" min={1} max={100} value={form.maxPartySize} onChange={(event) => set("maxPartySize", Number(event.target.value))} /></Field>
+          <Toggle label="Ask bigger groups for a card" hint="Nothing is charged when they book. You decide each time whether to charge a missed booking." checked={form.cardGuaranteeOver !== null} onChange={(value) => set("cardGuaranteeOver", value ? restaurant.cardGuaranteeOver ?? 6 : null)} />
+          {form.cardGuaranteeOver === null ? null : (
+            <>
+              <div className="w-cols">
+                <Field label="Groups of more than"><Input type="number" min={0} max={100} value={form.cardGuaranteeOver} onChange={(event) => set("cardGuaranteeOver", Number(event.target.value))} /></Field>
+                <Field label="Charge per person"><MoneyInput value={form.noShowFee} currency={restaurant.currency} onChange={(value) => set("noShowFee", value)} /></Field>
+                <Field label="Free to cancel until (hours before)"><Input type="number" min={1} max={168} value={form.cancelNoticeHours} onChange={(event) => set("cancelNoticeHours", Number(event.target.value))} /></Field>
+              </div>
+              <p>Guests see: {money(form.noShowFee, restaurant.currency)} per person if they don&apos;t show up or cancel less than {form.cancelNoticeHours} hours before.</p>
+              {form.cardGuaranteeOver >= form.maxPartySize ? <p className="w-callout w-callout-warn">Nobody will be asked, because your largest group online is {form.maxPartySize}.</p> : null}
+              {summary && !summary.onlinePaymentsAvailable ? <p className="w-callout w-callout-warn">This isn&apos;t working yet. Add Stripe keys on the server to turn it on. Until then, big groups can book without a card.</p> : null}
+            </>
+          )}
         </section>
 
         <section className="w-panel">
@@ -164,6 +180,7 @@ export function SettingsView(): JSX.Element {
           </div>
         </section>
 
+        <WidgetSetup />
         <Branches />
         <section className="w-panel"><h2>Another restaurant</h2><p>Each restaurant has its own menu, tables, staff and reports.</p><Btn onClick={() => setAdding(true)}>Add restaurant</Btn></section>
       </div>

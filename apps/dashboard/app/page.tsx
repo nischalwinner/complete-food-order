@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { APP_NAME, Logo } from "./kit/logo";
 import "./landing.css";
 
 const FEATURES = [
@@ -29,17 +30,17 @@ const DAY = [
 export default function LandingPage(): JSX.Element {
   return (
     <main className="l-page">
-      <header className="l-nav l-width">
-        <Link href="/" className="l-brand">RestaurantOS</Link>
-        <nav aria-label="Main"><a href="#service">How it works</a><a href="#features">Features</a><Link href="/login" className="l-btn l-btn-small">Sign in</Link></nav>
-      </header>
+      <header className="l-top"><div className="l-nav l-width">
+        <Link href="/" className="l-brand"><Logo size={44} /> {APP_NAME}</Link>
+        <nav aria-label="Main"><a href="#service">How it works</a><a href="#features">Features</a><Link href="/login" className="l-btn l-btn-small l-btn-light">Sign in</Link></nav>
+      </div></header>
 
       <section className="l-hero">
-        <div className="l-width">
+        <div className="l-width l-hero-row"><div>
           <h1>Run tonight&apos;s service from one screen</h1>
           <p>Bookings, tables, orders and payments, built for a touch screen in a busy restaurant.</p>
-          <Link href="/login" className="l-btn">Open your restaurant</Link>
-        </div>
+          <Link href="/login" className="l-btn l-btn-light">Open your restaurant</Link>
+        </div><Logo size={380} /></div>
         <div className="l-width l-stage" role="img" aria-label="The table map beside an open order for table 5">
           <div className="l-floor">
             {FLOOR.map((table) => <div key={table.n} className={`l-table l-${table.look} ${table.wide ? "l-table-wide" : ""}`} style={{ left: `${table.x}%`, top: `${table.y}%` }}><strong>{table.n}</strong><span>{table.note}</span></div>)}
@@ -72,7 +73,7 @@ export default function LandingPage(): JSX.Element {
       </section>
 
       <section className="l-end"><div className="l-width"><h2>Ready when the doors open</h2><Link href="/login" className="l-btn l-btn-light">Open your restaurant</Link></div></section>
-      <footer className="l-foot l-width"><span>RestaurantOS</span><Link href="/login">Sign in</Link></footer>
+      <footer className="l-foot l-width"><span className="l-brand"><Logo size={40} /> {APP_NAME}</span><Link href="/login">Sign in</Link></footer>
     </main>
   );
 }

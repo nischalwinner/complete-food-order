@@ -5,6 +5,7 @@ import { Btn, Choice, Field, Input, Pill, Sheet, Stepper, useNotice } from "../k
 import { send } from "../lib/api";
 import { localParts, zonedToUtc } from "../lib/format";
 import type { Booking, BookingStatus, Table } from "../lib/types";
+import { BookingCard, canAskForCard, feeDue } from "./booking-card";
 import { useWorkspace } from "./context";
 
 export type BookingDraft = { booking?: Booking; date: string; time?: string; tableId?: string };
@@ -15,6 +16,11 @@ export const BOOKING_LABEL: Record<BookingStatus, string> = {
 export const BOOKING_TONE: Record<BookingStatus, "amber" | "blue" | "green" | "grey" | "red"> = {
   PENDING: "amber", CONFIRMED: "blue", SEATED: "green", COMPLETED: "grey", CANCELLED: "grey", NO_SHOW: "red"
 };
+
+/** Online bookings waiting for the guest's card aren't staff's to confirm yet. */
+export function bookingState(booking: Booking): { label: string; tone: (typeof BOOKING_TONE)[BookingStatus] } {
+  return booking.holdUntil ? { label: "Adding card", tone: "grey" } : { label: BOOKING_LABEL[booking.status], tone: BOOKING_TONE[booking.status] };
+}
 
 const LENGTHS = [60, 90, 120, 150, 180];
 
@@ -38,9 +44,9 @@ function TableSelect({ tables, value, partySize, emptyLabel, onChange }: {
 }
 
 export function BookingSheet({ draft, tables, onSaved, onClose }: { draft: BookingDraft; tables: Table[]; onSaved: () => void; onClose: () => void }): JSX.Element {
-  const { restaurant, reloadSummary, sell } = useWorkspace();
+  const { restaurant, reloadSummary, sell, summary } = useWorkspace();
   const notice = useNotice();
-  const { booking } = draft;
+  const [booking, setBooking] = useState(draft.booking);
   const start = booking ? localParts(new Date(booking.reservationDate), restaurant.timezone) : null;
   const [name, setName] = useState(booking?.customerName ?? "");
   const [phone, setPhone] = useState(booking?.customerPhone ?? "");
@@ -70,17 +76,25 @@ export function BookingSheet({ draft, tables, onSaved, onClose }: { draft: Booki
       notes: notes.trim()
     };
     setBusy(true);
+    let saved: Booking | null = null;
     const worked = await notice.attempt(
-      () => booking
-        ? send("PATCH", `/reservations/${booking.id}`, active ? { ...details, ...(status ? { status } : {}) } : { status })
-        : send("POST", "/reservations", { ...details, restaurantId: restaurant.id, status: status ?? "CONFIRMED" }),
+      async () => { saved = await (booking
+        ? send<Booking>("PATCH", `/reservations/${booking.id}`, active ? { ...details, ...(status ? { status } : {}) } : { status })
+        : send<Booking>("POST", "/reservations", { ...details, restaurantId: restaurant.id, status: status ?? "CONFIRMED" })); },
       booking ? (status ? BOOKING_LABEL[status] : "Booking saved") : "Booking added"
     );
     setBusy(false);
     if (!worked) return;
     onSaved();
     void reloadSummary();
-    onClose();
+    if (saved && cardNeedsAttention(saved, !booking)) setBooking(saved);
+    else onClose();
+  }
+
+  /** Keeps the booking open when there is a fee to decide on, or a big new group to ask for a card. */
+  function cardNeedsAttention(saved: Booking, isNew: boolean): boolean {
+    const over = restaurant.cardGuaranteeOver;
+    return feeDue(saved) || (isNew && over !== null && saved.partySize > over && canAskForCard(saved) && summary?.onlinePaymentsAvailable === true);
   }
 
   const submit = (event: FormEvent): void => {
@@ -91,7 +105,7 @@ export function BookingSheet({ draft, tables, onSaved, onClose }: { draft: Booki
   return (
     <Sheet
       wide
-      title={booking ? <>{booking.customerName} <Pill tone={BOOKING_TONE[booking.status]}>{BOOKING_LABEL[booking.status]}</Pill></> : "New booking"}
+      title={booking ? <>{booking.customerName} <Pill tone={bookingState(booking).tone}>{bookingState(booking).label}</Pill></> : "New booking"}
       onClose={onClose}
       footer={
         <>
@@ -104,6 +118,7 @@ export function BookingSheet({ draft, tables, onSaved, onClose }: { draft: Booki
         </>
       }
     >
+      {booking ? <BookingCard booking={booking} onChange={(changed) => { setBooking(changed); onSaved(); }} /> : null}
       <form id="booking-form" onSubmit={submit}>
         <fieldset disabled={!active} className="w-plainset">
           <div className="w-cols">
