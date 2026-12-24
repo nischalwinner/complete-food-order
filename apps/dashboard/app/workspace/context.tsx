@@ -4,7 +4,7 @@ import { createContext, useContext } from "react";
 import type { Restaurant, Summary } from "../lib/types";
 
 export const VIEWS = [
-  "home", "sell", "orders", "bookings", "tables", "kitchen", "menu", "customers", "emails", "reports", "staff", "settings"
+  "home", "sell", "orders", "bookings", "tables", "kitchen", "menu", "customers", "emails", "reports", "staff", "settings", "clients"
 ] as const;
 export type View = (typeof VIEWS)[number];
 

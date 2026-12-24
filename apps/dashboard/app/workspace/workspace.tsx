@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  BarChart3, CalendarDays, ChefHat, ClipboardList, Grid3X3, House, LogOut, Mail, Maximize, MoreHorizontal, Settings, ShoppingBag, UserCog, Users, UtensilsCrossed, WifiOff,
+  BarChart3, Building2, CalendarDays, ChefHat, ClipboardList, Grid3X3, House, LogOut, Mail, Maximize, MoreHorizontal, Settings, ShoppingBag, UserCog, Users, UtensilsCrossed, WifiOff,
   type LucideIcon
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -13,6 +13,7 @@ import type { Restaurant, Summary } from "../lib/types";
 import { useLoad } from "../lib/use-load";
 import { BookingsView } from "./bookings";
 import { type Me, type SellTarget, type View, VIEWS, type Workspace as WorkspaceValue, WorkspaceContext } from "./context";
+import { ClientsView } from "./clients";
 import { CustomersView } from "./customers";
 import { EmailsView } from "./emails";
 import { HomeView } from "./home";
@@ -43,7 +44,8 @@ const MORE: Array<NavItem & { hint: string }> = [
   { view: "emails", label: "Emails", icon: Mail, hint: "Write to guests" },
   { view: "reports", label: "Reports", icon: BarChart3, hint: "Sales and best sellers" },
   { view: "staff", label: "Staff", icon: UserCog, hint: "Your team and access" },
-  { view: "settings", label: "Settings", icon: Settings, hint: "Hours, online, branches" }
+  { view: "settings", label: "Settings", icon: Settings, hint: "Hours, online, branches" },
+  { view: "clients", label: "Clients", icon: Building2, hint: "Restaurants you sell to" }
 ];
 
 const RESTAURANT_KEY = "selectedRestaurantId";
@@ -51,8 +53,8 @@ const RESTAURANT_KEY = "selectedRestaurantId";
 function allowedViews(role: string): View[] {
   if (role === "KITCHEN") return ["kitchen", "orders"];
   if (role === "FOH") return ["home", "sell", "orders", "bookings", "tables", "kitchen"];
-  if (role === "MANAGER") return VIEWS.filter((view) => view !== "settings");
-  return [...VIEWS];
+  if (role === "SUPER_ADMIN") return [...VIEWS];
+  return VIEWS.filter((view) => view !== "clients" && (role !== "MANAGER" || view !== "settings"));
 }
 
 function viewFromUrl(): View | null {
@@ -257,6 +259,7 @@ function Shell({ me, restaurant, restaurants, reloadRestaurants, selectRestauran
           {view === "reports" ? <ReportsView /> : null}
           {view === "staff" ? <StaffView /> : null}
           {view === "settings" ? <SettingsView /> : null}
+          {view === "clients" ? <ClientsView /> : null}
         </div>
         {moreOpen ? (
           <Sheet title={restaurant.name} onClose={() => setMoreOpen(false)}>

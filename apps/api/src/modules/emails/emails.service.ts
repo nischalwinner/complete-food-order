@@ -13,6 +13,10 @@ function escapeHtml(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+function senderAddress(): string {
+  return process.env.EMAIL_FROM || process.env.SMTP_USER || "no-reply@localhost";
+}
+
 export function renderHtml(restaurantName: string, body: string): string {
   const content = escapeHtml(body)
     .replace(/https?:\/\/[^\s<]+/g, (url) => `<a href="${url}" style="color:#223e92">${url}</a>`)
@@ -72,6 +76,24 @@ export class EmailsService {
     return this.deliver(message);
   }
 
+  /** For messages holding a private link. They aren't kept, because restaurant staff can read the email log. */
+  async sendUnlogged(email: { from: string; to: string; subject: string; body: string }): Promise<boolean> {
+    if (!this.transport) return false;
+    try {
+      await this.transport.sendMail({
+        from: { name: email.from, address: senderAddress() },
+        to: { name: "", address: email.to },
+        subject: email.subject.replace(/[\r\n]+/g, " ").slice(0, 180),
+        text: email.body,
+        html: renderHtml(email.from, email.body)
+      });
+      return true;
+    } catch (error) {
+      this.logger.warn(`Account email failed: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    }
+  }
+
   private async deliver(message: EmailMessage): Promise<EmailMessage> {
     const result = await this.attempt(message);
     return this.prisma.emailMessage.update({ where: { id: message.id }, data: result });
@@ -84,7 +106,7 @@ export class EmailsService {
     try {
       const restaurant = await this.prisma.restaurant.findUniqueOrThrow({ where: { id: message.restaurantId } });
       await this.transport.sendMail({
-        from: { name: restaurant.name, address: process.env.EMAIL_FROM || process.env.SMTP_USER || "no-reply@localhost" },
+        from: { name: restaurant.name, address: senderAddress() },
         to: { name: "", address: message.toEmail },
         subject: message.subject,
         text: message.body,

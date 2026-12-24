@@ -1,7 +1,8 @@
-import { ConflictException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { ConflictException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from "@nestjs/common";
 import { BookingCardStatus, Reservation, ReservationStatus, Restaurant } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { EmailsService } from "../emails/emails.service";
+import { PaymentAccountsService } from "../orders/payment-accounts.service";
 import { isCardRefusal, StripeGateway } from "../orders/stripe.gateway";
 import { PrismaService } from "../prisma/prisma.service";
 import { bookingUrl, cardRequestEmail, feeChargedEmail, feeTerms, guestCancelledAlertEmail } from "./reservation-emails";
@@ -38,6 +39,7 @@ export class GuaranteesService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly stripe: StripeGateway,
+    private readonly accounts: PaymentAccountsService,
     private readonly emails: EmailsService,
     private readonly reservations: ReservationsService
   ) {}
@@ -53,7 +55,7 @@ export class GuaranteesService implements OnModuleInit, OnModuleDestroy {
   }
 
   termsFor(restaurant: Restaurant): { over: number; feePerPerson: number; noticeHours: number } | null {
-    if (restaurant.cardGuaranteeOver === null || !this.stripe.isConfigured()) return null;
+    if (restaurant.cardGuaranteeOver === null || !this.accounts.accountFor(restaurant)) return null;
     return { over: restaurant.cardGuaranteeOver, feePerPerson: restaurant.noShowFee, noticeHours: restaurant.cancelNoticeHours };
   }
 
@@ -80,6 +82,7 @@ export class GuaranteesService implements OnModuleInit, OnModuleDestroy {
     if (reservation.cardStatus === BookingCardStatus.SAVED || reservation.cardStatus === BookingCardStatus.CHARGED) {
       throw new ConflictException("This booking already has a card.");
     }
+    this.accountOrFail(restaurant);
     const updated = await this.prisma.reservation.update({
       where: { id: reservation.id },
       data: {
@@ -130,11 +133,11 @@ export class GuaranteesService implements OnModuleInit, OnModuleDestroy {
   }
 
   async openCardPage(token: string): Promise<{ cardUrl: string }> {
-    const { reservation } = await this.findByToken(token);
+    const { reservation, restaurant } = await this.findByToken(token);
     if (reservation.cardStatus !== BookingCardStatus.WAITING || !OPEN_STATUSES.includes(reservation.status) || reservation.reservationDate <= new Date()) {
       throw new ConflictException("This booking doesn't need a card.");
     }
-    const current = reservation.stripeSetupId ? await this.stripe.getCardSetup(reservation.stripeSetupId) : null;
+    const current = reservation.stripeSetupId ? await this.stripe.getCardSetup(this.accountOrFail(restaurant), reservation.stripeSetupId) : null;
     if (current?.url) return { cardUrl: current.url };
     if (reservation.holdUntil) throw new ConflictException("This booking has run out of time. Please book again.");
     return { cardUrl: await this.createCardPage(reservation, new Date(Date.now() + LINK_HOURS * 60 * MINUTE)) };
@@ -167,9 +170,11 @@ export class GuaranteesService implements OnModuleInit, OnModuleDestroy {
     if (!feeApplies(reservation)) throw new ConflictException("The fee only applies to a no-show or a late cancellation.");
     const restaurant = await this.prisma.restaurant.findUniqueOrThrow({ where: { id: reservation.restaurantId } });
 
+    const account = this.accountOrFail(restaurant);
     let feeIntentId: string;
     try {
       feeIntentId = await this.stripe.chargeSavedCard({
+        account,
         key: `booking_fee_${id}_${feeAttempts}`,
         amount: feeTotal,
         currency: restaurant.currency,
@@ -200,17 +205,30 @@ export class GuaranteesService implements OnModuleInit, OnModuleDestroy {
   async releaseUnfinished(): Promise<void> {
     try {
       const expired = await this.prisma.reservation.findMany({ where: { holdUntil: { lt: new Date() }, cardStatus: BookingCardStatus.WAITING } });
-      for (const reservation of expired) {
-        // If Stripe can't be reached the table stays held until the next round.
-        if (await this.sync(reservation)) continue;
-        await this.prisma.reservation.updateMany({
-          where: { id: reservation.id, cardStatus: BookingCardStatus.WAITING, holdUntil: { not: null } },
-          data: { status: ReservationStatus.CANCELLED, cancelledAt: new Date(), holdUntil: null, cardStatus: BookingCardStatus.NONE }
-        });
-      }
+      for (const reservation of expired) await this.releaseIfUnfinished(reservation);
     } catch (error) {
-      this.logger.warn(`Could not release unfinished bookings: ${error instanceof Error ? error.message : String(error)}`);
+      this.logger.warn(`Could not look for unfinished bookings: ${error instanceof Error ? error.message : String(error)}`);
     }
+  }
+
+  /** One restaurant's Stripe trouble must not keep other restaurants' tables held. */
+  private async releaseIfUnfinished(reservation: Reservation): Promise<void> {
+    try {
+      // If Stripe can't be reached the table stays held until the next round.
+      if (await this.sync(reservation)) return;
+      await this.prisma.reservation.updateMany({
+        where: { id: reservation.id, cardStatus: BookingCardStatus.WAITING, holdUntil: { not: null } },
+        data: { status: ReservationStatus.CANCELLED, cancelledAt: new Date(), holdUntil: null, cardStatus: BookingCardStatus.NONE }
+      });
+    } catch (error) {
+      this.logger.warn(`Could not release booking ${reservation.id}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  private accountOrFail(restaurant: Restaurant): string {
+    const account = this.accounts.accountFor(restaurant);
+    if (!account) throw new ServiceUnavailableException("This restaurant hasn't set up online card payments yet.");
+    return account;
   }
 
   private termsText(reservation: Reservation, restaurant: Restaurant): string {
@@ -220,6 +238,7 @@ export class GuaranteesService implements OnModuleInit, OnModuleDestroy {
   private async createCardPage(reservation: Reservation, expiresAt: Date): Promise<string> {
     const restaurant = await this.prisma.restaurant.findUniqueOrThrow({ where: { id: reservation.restaurantId } });
     const session = await this.stripe.createCardSetup({
+      account: this.accountOrFail(restaurant),
       reference: reservation.id,
       email: reservation.customerEmail,
       terms: this.termsText(reservation, restaurant),
@@ -234,9 +253,10 @@ export class GuaranteesService implements OnModuleInit, OnModuleDestroy {
   private async sync(reservation: Reservation): Promise<boolean> {
     if (reservation.cardStatus !== BookingCardStatus.WAITING) return true;
     if (!reservation.stripeSetupId) return false;
-    const setup = await this.stripe.getCardSetup(reservation.stripeSetupId);
+    const { autoConfirmBookings, stripeAccountId } = await this.prisma.restaurant.findUniqueOrThrow({ where: { id: reservation.restaurantId } });
+    if (!stripeAccountId) return false;
+    const setup = await this.stripe.getCardSetup(stripeAccountId, reservation.stripeSetupId);
     if (!setup.saved || !setup.customerId || !setup.paymentMethodId) return false;
-    const { autoConfirmBookings } = await this.prisma.restaurant.findUniqueOrThrow({ where: { id: reservation.restaurantId } });
     const { count } = await this.prisma.reservation.updateMany({
       where: { id: reservation.id, cardStatus: BookingCardStatus.WAITING },
       data: {

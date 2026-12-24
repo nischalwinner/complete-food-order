@@ -65,6 +65,7 @@ model User {
   staffMemberships RestaurantStaff[]
   restaurantsOwned Restaurant[]
   refreshTokens    RefreshToken[]
+  passwordLinks    PasswordLink[]
   auditLogs        AuditLog[]        @relation("AuditActor")
 
   @@index([globalRole])
@@ -119,6 +120,10 @@ model Restaurant {
   noShowFee             Int     @default(1500)
   /// Guests can cancel for free until this many hours before the booking.
   cancelNoticeHours     Int     @default(8)
+  /// The restaurant's own Stripe account, connected to the platform's.
+  stripeAccountId       String? @unique
+  /// Whether Stripe lets that account take payments.
+  stripeReady           Boolean @default(false)
 
   @@index([ownerId])
   @@index([slug])
@@ -356,6 +361,19 @@ model RestaurantStaff {
   @@unique([restaurantId, userId, branchId])
   @@index([restaurantId, role])
   @@index([branchId])
+  @@index([userId])
+}
+
+/// Lets someone choose their own password, once.
+model PasswordLink {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
 }
 

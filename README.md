@@ -53,7 +53,25 @@ Copy the code from Settings, "Add to your website". It loads `/widget.js`, which
 
 In Settings, "Ask bigger groups for a card" makes online groups over a set size save a card on Stripe's page before the table is booked. Unfinished bookings release the table after about 35 minutes. Nothing is charged automatically: after a no-show or a late cancellation, a manager can charge the fee from the booking.
 
-This needs `STRIPE_SECRET_KEY`. Without it, no card is asked for and no fee applies. Point a Stripe webhook for `checkout.session.completed` at `<api>/api/v1/stripe/webhook` and set `STRIPE_WEBHOOK_SECRET`, so a card or payment is recorded even if the guest closes the page.
+The restaurant must have card payments set up (below). Without them, no card is asked for and no fee applies.
+
+## Selling to several restaurants
+
+Make yourself a platform admin once per server:
+
+```bash
+ADMIN_PASSWORD='a long password' pnpm --filter @restaurant-platform/database admin:create you@company.com "Your Name"
+```
+
+Then sign in and open More, Clients to add a restaurant and its owner. The owner gets a link to choose their own password. Don't run `db:seed` on a live server: it creates demo accounts with a known password.
+
+### Card payments
+
+Each restaurant connects its own Stripe account in Settings, and all its payments, refunds and booking fees happen there. The platform's account never holds their money. To switch this on:
+
+1. In your Stripe account, turn on Connect and complete the platform profile.
+2. Set `STRIPE_SECRET_KEY` to your platform's secret key.
+3. Add a webhook to `<api>/api/v1/stripe/webhook` that listens to events on **connected accounts**: `checkout.session.completed`, `checkout.session.expired`, `account.updated` and `account.application.deauthorized`. Set `STRIPE_WEBHOOK_SECRET` to its signing secret.
 
 ## Quality checks
 

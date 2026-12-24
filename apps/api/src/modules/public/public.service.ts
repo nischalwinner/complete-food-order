@@ -68,7 +68,7 @@ export class PublicService {
       prepMinutes: restaurant.prepMinutes,
       maxPartySize: restaurant.maxPartySize,
       cardGuarantee: this.guarantees.termsFor(restaurant),
-      onlinePaymentsAvailable: this.payments.onlinePaymentsAvailable(),
+      onlinePaymentsAvailable: this.payments.onlinePaymentsAvailable(restaurant),
       categories: categories.map((category) => ({
         id: category.id,
         name: category.name,
@@ -99,7 +99,7 @@ export class PublicService {
     if (dto.type === OrderType.DELIVERY && !restaurant.deliveryEnabled) {
       throw new BadRequestException("This restaurant doesn't deliver. Choose collection instead.");
     }
-    if (dto.payOnline && !this.payments.onlinePaymentsAvailable()) {
+    if (dto.payOnline && !this.payments.onlinePaymentsAvailable(restaurant)) {
       throw new BadRequestException("Card payment isn't available online. Choose to pay when you receive your order.");
     }
     const { items, payOnline, ...details } = dto;

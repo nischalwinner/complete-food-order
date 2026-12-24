@@ -7,6 +7,7 @@ import { money } from "../lib/format";
 import type { DayHours, Restaurant } from "../lib/types";
 import { useLoad } from "../lib/use-load";
 import { useWorkspace } from "./context";
+import { CardPayments } from "./card-payments";
 import { WidgetSetup } from "./widget-setup";
 import { ViewHead } from "./view-head";
 
@@ -20,7 +21,7 @@ function timezones(): string[] {
   return typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
 }
 
-function Zones({ value, onChange }: { value: string; onChange: (value: string) => void }): JSX.Element {
+export function Zones({ value, onChange }: { value: string; onChange: (value: string) => void }): JSX.Element {
   return (
     <select className="w-input" value={value} onChange={(event) => onChange(event.target.value)}>
       {Array.from(new Set([value, ...timezones()])).map((zone) => <option key={zone} value={zone}>{zone.replace(/_/g, " ")}</option>)}
@@ -139,7 +140,6 @@ export function SettingsView(): JSX.Element {
           </div>
           <Toggle label="Offer delivery" checked={form.deliveryEnabled} onChange={(value) => set("deliveryEnabled", value)} />
           {form.deliveryEnabled ? <Field label="Delivery fee"><MoneyInput value={form.deliveryFee} currency={restaurant.currency} onChange={(value) => set("deliveryFee", value)} /></Field> : null}
-          <p>Card payment online: {summary?.onlinePaymentsAvailable ? <Pill tone="green">On</Pill> : <><Pill tone="amber">Not set up</Pill> Guests pay when they collect. Add Stripe keys on the server to turn it on.</>}</p>
         </section>
 
         <section className="w-panel">
@@ -158,7 +158,7 @@ export function SettingsView(): JSX.Element {
               </div>
               <p>Guests see: {money(form.noShowFee, restaurant.currency)} per person if they don&apos;t show up or cancel less than {form.cancelNoticeHours} hours before.</p>
               {form.cardGuaranteeOver >= form.maxPartySize ? <p className="w-callout w-callout-warn">Nobody will be asked, because your largest group online is {form.maxPartySize}.</p> : null}
-              {summary && !summary.onlinePaymentsAvailable ? <p className="w-callout w-callout-warn">This isn&apos;t working yet. Add Stripe keys on the server to turn it on. Until then, big groups can book without a card.</p> : null}
+              {summary && !summary.onlinePaymentsAvailable ? <p className="w-callout w-callout-warn">This isn&apos;t working yet. Set up online card payments first. Until then, big groups can book without a card.</p> : null}
             </>
           )}
         </section>
@@ -180,6 +180,7 @@ export function SettingsView(): JSX.Element {
           </div>
         </section>
 
+        <CardPayments />
         <WidgetSetup />
         <Branches />
         <section className="w-panel"><h2>Another restaurant</h2><p>Each restaurant has its own menu, tables, staff and reports.</p><Btn onClick={() => setAdding(true)}>Add restaurant</Btn></section>

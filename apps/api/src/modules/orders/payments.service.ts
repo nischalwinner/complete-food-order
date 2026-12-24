@@ -1,12 +1,13 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from "@nestjs/common";
-import { Order, OrderStatus, Payment, PaymentMethod, PaymentState, Prisma } from "@prisma/client";
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { Order, OrderStatus, Payment, PaymentMethod, PaymentState, Prisma, Restaurant } from "@prisma/client";
 import { AuthUserContext } from "../auth/types";
 import { assertRestaurantAccess } from "../common/access";
 import { EmailsService } from "../emails/emails.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { TakePaymentDto } from "./dto/orders.dto";
 import { newOrderAlertEmail, orderReceivedEmail, trackingUrl } from "./order-emails";
-import { StripeGateway } from "./stripe.gateway";
+import { PaymentAccountsService } from "./payment-accounts.service";
+import { StripeGateway, StripeNews } from "./stripe.gateway";
 
 /** Must be the first statement in a transaction so later reads see every committed change to the order. */
 export async function lockOrder(tx: Prisma.TransactionClient, orderId: string): Promise<Order> {
@@ -21,11 +22,12 @@ export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly stripe: StripeGateway,
+    private readonly accounts: PaymentAccountsService,
     private readonly emails: EmailsService
   ) {}
 
-  onlinePaymentsAvailable(): boolean {
-    return this.stripe.isConfigured();
+  onlinePaymentsAvailable(restaurant: Restaurant): boolean {
+    return this.accounts.accountFor(restaurant) !== null;
   }
 
   async take(ctx: AuthUserContext, orderId: string, dto: TakePaymentDto): Promise<{ payment: Payment; change: number }> {
@@ -73,7 +75,9 @@ export class PaymentsService {
     return this.startCheckout(await this.findOrder(ctx, orderId));
   }
 
-  async startCheckout(target: Pick<Order, "id">): Promise<string> {
+  async startCheckout(target: Pick<Order, "id" | "restaurantId">): Promise<string> {
+    const account = this.accounts.accountFor(await this.prisma.restaurant.findUniqueOrThrow({ where: { id: target.restaurantId } }));
+    if (!account) throw new ServiceUnavailableException("This restaurant hasn't set up online card payments yet.");
     await this.closeOpenCheckouts(target.id);
     const { order, payment } = await this.prisma.$transaction(async (tx) => {
       const locked = await lockOrder(tx, target.id);
@@ -88,6 +92,7 @@ export class PaymentsService {
 
     try {
       const session = await this.stripe.createCheckout({
+        account,
         paymentId: payment.id,
         amount: payment.amount,
         currency: order.currency,
@@ -116,15 +121,17 @@ export class PaymentsService {
 
   /** Returns the checkout id when it isn't an order payment, so bookings can handle it. */
   async handleWebhook(rawBody: Buffer, signature: string): Promise<string | null> {
-    let sessionId: string | null;
+    let news: StripeNews | null;
     try {
-      sessionId = this.stripe.sessionIdFromWebhook(rawBody, signature);
+      news = this.stripe.readWebhook(rawBody, signature);
     } catch {
       throw new BadRequestException("Invalid webhook signature");
     }
-    if (!sessionId) return null;
-    const payment = await this.prisma.payment.findUnique({ where: { stripeSessionId: sessionId } });
-    if (!payment) return sessionId;
+    if (news?.about === "account") await this.accounts.refresh(news.id);
+    if (news?.about === "disconnected") await this.accounts.disconnected(news.id);
+    if (news?.about !== "checkout") return null;
+    const payment = await this.prisma.payment.findUnique({ where: { stripeSessionId: news.id } });
+    if (!payment) return news.id;
     if (payment.state === PaymentState.PENDING) await this.sync(payment);
     return null;
   }
@@ -136,8 +143,10 @@ export class PaymentsService {
     if (payment.state !== PaymentState.SUCCEEDED) throw new ConflictException("This payment can't be refunded.");
     if (payment.method === PaymentMethod.CARD_ONLINE) {
       if (!payment.stripeIntentId) throw new ConflictException("This payment has no Stripe reference to refund.");
+      const account = await this.accountOf(orderId);
+      if (!account) throw new ConflictException("The Stripe account is no longer connected. Refund this payment in the Stripe Dashboard.");
       // The idempotency key makes a repeated request safe if we fail after Stripe accepts it.
-      await this.stripe.refund(payment.id, payment.stripeIntentId);
+      await this.stripe.refund(account, payment.id, payment.stripeIntentId);
     }
     await this.prisma.$transaction(async (tx) => {
       await lockOrder(tx, orderId);
@@ -155,8 +164,10 @@ export class PaymentsService {
   async closeOpenCheckouts(orderId: string): Promise<void> {
     for (const payment of await this.pendingCheckouts(orderId)) {
       if (await this.sync(payment)) continue;
+      const account = await this.accountOf(orderId);
+      if (!account) continue;
       try {
-        await this.stripe.expireCheckout(payment.stripeSessionId);
+        await this.stripe.expireCheckout(account, payment.stripeSessionId);
       } catch (error) {
         // Stripe refuses to expire a session that completed in the meantime.
         if (await this.sync(payment)) continue;
@@ -164,6 +175,12 @@ export class PaymentsService {
       }
       await this.markFailed(payment.id);
     }
+  }
+
+  /** The account an order's payments were made on, even if it can't take new ones right now. */
+  private async accountOf(orderId: string): Promise<string | null> {
+    const { restaurant } = await this.prisma.order.findUniqueOrThrow({ where: { id: orderId }, select: { restaurant: { select: { stripeAccountId: true } } } });
+    return restaurant.stripeAccountId;
   }
 
   private async pendingCheckouts(orderId: string) {
@@ -175,7 +192,13 @@ export class PaymentsService {
 
   /** Returns true once the checkout is finished, whether it was paid or has expired. */
   private async sync(payment: Payment): Promise<boolean> {
-    const checkout = await this.stripe.getCheckout(payment.stripeSessionId as string);
+    const account = await this.accountOf(payment.orderId);
+    // Without the account the checkout can't be paid into it any more, nor checked.
+    if (!account) {
+      await this.markFailed(payment.id);
+      return true;
+    }
+    const checkout = await this.stripe.getCheckout(account, payment.stripeSessionId as string);
     if (checkout.paid) {
       await this.settle(payment, checkout.intentId);
       return true;

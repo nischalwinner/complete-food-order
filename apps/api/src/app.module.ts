@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { ThrottlerModule } from "@nestjs/throttler";
 import { resolve } from "node:path";
+import { ClientsModule } from "./modules/clients/clients.module";
 import { AuthModule } from "./modules/auth/auth.module";
 import { UsersModule } from "./modules/users/users.module";
 import { PrismaModule } from "./modules/prisma/prisma.module";
@@ -45,7 +46,8 @@ import { TablesModule } from "./modules/tables/tables.module";
     TablesModule,
     OrdersModule,
     PublicModule,
-    WaitlistModule
+    WaitlistModule,
+    ClientsModule
   ]
 })
 export class AppModule {}

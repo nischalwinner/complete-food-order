@@ -334,7 +334,7 @@ export class OrdersService {
       bookingsToday: bookingsToday.length,
       guestsToday: bookingsToday.reduce((sum, booking) => sum + booking.partySize, 0),
       pendingBookings,
-      onlinePaymentsAvailable: this.payments.onlinePaymentsAvailable(),
+      onlinePaymentsAvailable: this.payments.onlinePaymentsAvailable(restaurant),
       emailConfigured: this.emails.isConfigured(),
       surchargeRate: surchargeRateAt(restaurant, new Date())
     };

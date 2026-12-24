@@ -46,6 +46,7 @@
 .g-login-main { display: grid; align-content: center; justify-items: center; padding: 32px 20px; }
 .g-login-main > div { width: 100%; max-width: 420px; }
 .g-login-main h1 { margin-bottom: 20px; }
+.g-login-link { display: inline-grid; align-items: center; min-height: 48px; margin-top: 8px; color: var(--w-accent); font-weight: 600; }
 .g-login details { margin-top: 24px; }
 .g-login summary { min-height: 44px; cursor: pointer; color: var(--w-accent); font-weight: 600; }
 
