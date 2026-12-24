@@ -26,12 +26,12 @@ export class BranchesService {
   }
 
   async findAll(ctx: AuthUserContext) {
-    if (ctx.globalRole === "SUPER_ADMIN") return this.prisma.branch.findMany();
-    return this.prisma.branch.findMany({ where: { restaurantId: { in: ctx.restaurantIds } } });
+    if (ctx.globalRole === "SUPER_ADMIN") return this.prisma.branch.findMany({ where: { deletedAt: null, restaurant: { deletedAt: null } } });
+    return this.prisma.branch.findMany({ where: { restaurantId: { in: ctx.restaurantIds }, deletedAt: null, restaurant: { deletedAt: null } } });
   }
 
   async findById(ctx: AuthUserContext, id: string) {
-    const branch = await this.prisma.branch.findUnique({ where: { id } });
+    const branch = await this.prisma.branch.findFirst({ where: { id, deletedAt: null, restaurant: { deletedAt: null } } });
     if (!branch) throw new NotFoundException("Branch not found");
     if (ctx.globalRole !== "SUPER_ADMIN" && !ctx.branchIds.includes(branch.id) && !ctx.restaurantIds.includes(branch.restaurantId)) {
       throw new ForbiddenException("Access denied");

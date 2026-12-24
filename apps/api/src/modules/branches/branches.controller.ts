@@ -5,7 +5,6 @@ import { Roles } from "../auth/decorators/roles.decorator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 import { TenantGuard } from "../tenant/guards/tenant.guard";
-import { RequireTenantScope } from "../tenant/decorators/tenant-scope.decorator";
 import { CreateBranchDto } from "./dto/create-branch.dto";
 import { UpdateBranchDto } from "./dto/update-branch.dto";
 import { BranchesService } from "./branches.service";
@@ -17,6 +16,7 @@ import { AuthUserContext } from "../auth/types";
 @UseGuards(JwtAuthGuard, RolesGuard, TenantGuard)
 @Controller({ path: "branches", version: "1" })
 export class BranchesController {
+  // Routes keyed by a resource id carry no restaurantId, so the service checks tenant access on the loaded record.
   constructor(private readonly service: BranchesService) {}
 
   @Roles(UserRole.SUPER_ADMIN, UserRole.RESTAURANT_OWNER, UserRole.MANAGER)
@@ -30,21 +30,18 @@ export class BranchesController {
     return this.service.findAll(req.user as AuthUserContext);
   }
 
-  @RequireTenantScope("branch")
   @Roles(UserRole.SUPER_ADMIN, UserRole.RESTAURANT_OWNER, UserRole.MANAGER)
   @Get(":branchId")
   get(@Req() req: Request, @Param("branchId") id: string) {
     return this.service.findById(req.user as AuthUserContext, id);
   }
 
-  @RequireTenantScope("branch")
   @Roles(UserRole.SUPER_ADMIN, UserRole.RESTAURANT_OWNER)
   @Put(":branchId")
   update(@Req() req: Request, @Param("branchId") id: string, @Body() dto: UpdateBranchDto) {
     return this.service.update(req.user as AuthUserContext, id, dto);
   }
 
-  @RequireTenantScope("branch")
   @Roles(UserRole.SUPER_ADMIN)
   @Delete(":branchId")
   remove(@Req() req: Request, @Param("branchId") id: string) {

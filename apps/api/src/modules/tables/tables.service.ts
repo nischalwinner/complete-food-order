@@ -9,17 +9,36 @@ import { AuthUserContext } from "../auth/types";
 export class TablesService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private async ensurePlacementBelongsToRestaurant(
+    restaurantId: string,
+    branchId?: string | null,
+    floorPlanId?: string | null
+  ): Promise<void> {
+    if (branchId) {
+      const branch = await this.prisma.branch.findFirst({ where: { id: branchId, restaurantId, deletedAt: null } });
+      if (!branch) throw new NotFoundException("Branch not found for restaurant");
+    }
+    if (floorPlanId) {
+      const floorPlan = await this.prisma.floorPlan.findFirst({
+        where: { id: floorPlanId, restaurantId, deletedAt: null }
+      });
+      if (!floorPlan) throw new NotFoundException("Floor plan not found for restaurant");
+    }
+  }
+
   async create(ctx: AuthUserContext, dto: CreateTableDto) {
     // Verify access to restaurant
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: dto.restaurantId }
+    const restaurant = await this.prisma.restaurant.findFirst({
+      where: { id: dto.restaurantId, deletedAt: null }
     });
 
     if (!restaurant) throw new NotFoundException("Restaurant not found");
 
-    if (ctx.globalRole !== "SUPER_ADMIN" && restaurant.ownerId !== ctx.sub) {
+    if (ctx.globalRole !== "SUPER_ADMIN" && !ctx.restaurantIds.includes(restaurant.id)) {
       throw new ForbiddenException("Access denied");
     }
+
+    await this.ensurePlacementBelongsToRestaurant(dto.restaurantId, dto.branchId, dto.floorPlanId);
 
     return this.prisma.restaurantTable.create({
       data: {
@@ -42,11 +61,12 @@ export class TablesService {
 
   async findAll(ctx: AuthUserContext, restaurantId?: string) {
     // Build where clause based on user role
-    const where = restaurantId
+    const scope = restaurantId
       ? { restaurantId }
       : ctx.globalRole === "SUPER_ADMIN"
         ? {}
         : { restaurantId: { in: ctx.restaurantIds ?? [] } };
+    const where = { ...scope, deletedAt: null, restaurant: { deletedAt: null } };
 
     if (restaurantId && ctx.globalRole !== "SUPER_ADMIN" && !ctx.restaurantIds?.includes(restaurantId)) {
       throw new ForbiddenException("Access denied");
@@ -59,8 +79,8 @@ export class TablesService {
   }
 
   async findById(ctx: AuthUserContext, id: string) {
-    const table = await this.prisma.restaurantTable.findUnique({
-      where: { id }
+    const table = await this.prisma.restaurantTable.findFirst({
+      where: { id, deletedAt: null, restaurant: { deletedAt: null } }
     });
 
     if (!table) throw new NotFoundException("Table not found");
@@ -74,6 +94,7 @@ export class TablesService {
 
   async update(ctx: AuthUserContext, id: string, dto: UpdateTableDto) {
     const table = await this.findById(ctx, id);
+    await this.ensurePlacementBelongsToRestaurant(table.restaurantId, dto.branchId, dto.floorPlanId);
 
     const data = {
       tableNumber: dto.tableNumber ?? table.tableNumber,

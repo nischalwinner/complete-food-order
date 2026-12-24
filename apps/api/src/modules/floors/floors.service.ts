@@ -10,14 +10,21 @@ export class FloorsService {
 
   async create(ctx: AuthUserContext, dto: CreateFloorPlanDto) {
     // Verify access to restaurant
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: dto.restaurantId }
+    const restaurant = await this.prisma.restaurant.findFirst({
+      where: { id: dto.restaurantId, deletedAt: null }
     });
 
     if (!restaurant) throw new NotFoundException("Restaurant not found");
 
-    if (ctx.globalRole !== "SUPER_ADMIN" && restaurant.ownerId !== ctx.sub) {
+    if (ctx.globalRole !== "SUPER_ADMIN" && !ctx.restaurantIds.includes(restaurant.id)) {
       throw new ForbiddenException("Access denied");
+    }
+
+    if (dto.branchId) {
+      const branch = await this.prisma.branch.findFirst({
+        where: { id: dto.branchId, restaurantId: dto.restaurantId, deletedAt: null }
+      });
+      if (!branch) throw new NotFoundException("Branch not found for restaurant");
     }
 
     return this.prisma.floorPlan.create({
@@ -35,11 +42,12 @@ export class FloorsService {
 
   async findAll(ctx: AuthUserContext, restaurantId?: string) {
     // Build where clause based on user role
-    const where = restaurantId
+    const scope = restaurantId
       ? { restaurantId }
       : ctx.globalRole === "SUPER_ADMIN"
         ? {}
         : { restaurantId: { in: ctx.restaurantIds ?? [] } };
+    const where = { ...scope, deletedAt: null, restaurant: { deletedAt: null } };
 
     if (restaurantId && ctx.globalRole !== "SUPER_ADMIN" && !ctx.restaurantIds?.includes(restaurantId)) {
       throw new ForbiddenException("Access denied");
@@ -47,15 +55,15 @@ export class FloorsService {
 
     return this.prisma.floorPlan.findMany({
       where,
-      include: { tables: true },
+      include: { tables: { where: { deletedAt: null } } },
       orderBy: { createdAt: "desc" }
     });
   }
 
   async findById(ctx: AuthUserContext, id: string) {
-    const floorPlan = await this.prisma.floorPlan.findUnique({
-      where: { id },
-      include: { tables: true }
+    const floorPlan = await this.prisma.floorPlan.findFirst({
+      where: { id, deletedAt: null, restaurant: { deletedAt: null } },
+      include: { tables: { where: { deletedAt: null } } }
     });
 
     if (!floorPlan) throw new NotFoundException("Floor plan not found");
@@ -79,7 +87,7 @@ export class FloorsService {
         height: dto.height ?? floorPlan.height,
         background: dto.background ?? floorPlan.background
       },
-      include: { tables: true }
+      include: { tables: { where: { deletedAt: null } } }
     });
   }
 

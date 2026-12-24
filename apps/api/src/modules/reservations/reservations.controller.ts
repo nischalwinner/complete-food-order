@@ -17,6 +17,7 @@ import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { PermissionsGuard } from "../auth/guards/permissions.guard";
 import { AuthUserContext } from "../auth/types";
 import { CreateReservationDto } from "./dto/create-reservation.dto";
+import { UpdateReservationDto } from "./dto/update-reservation.dto";
 import { ReservationsService } from "./reservations.service";
 
 @ApiTags("reservations")
@@ -46,7 +47,7 @@ export class ReservationsController {
 
   @Patch(":id")
   @RequirePermissions("reservations.update")
-  async updateReservation(@Param("id") id: string, @Body() dto: Partial<CreateReservationDto>, @Req() req: Request) {
+  async updateReservation(@Param("id") id: string, @Body() dto: UpdateReservationDto, @Req() req: Request) {
     return this.reservationsService.updateReservation(id, dto, req.user as AuthUserContext);
   }
 

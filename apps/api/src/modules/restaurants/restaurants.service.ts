@@ -27,14 +27,14 @@ export class RestaurantsService {
   async findAll(ctx: AuthUserContext) {
     // SUPER_ADMIN sees all, restaurant owners/staff see their restaurants
     if (ctx.globalRole === "SUPER_ADMIN") {
-      return this.prisma.restaurant.findMany();
+      return this.prisma.restaurant.findMany({ where: { deletedAt: null } });
     }
     const ids = ctx.restaurantIds ?? [];
-    return this.prisma.restaurant.findMany({ where: { id: { in: ids } } });
+    return this.prisma.restaurant.findMany({ where: { id: { in: ids }, deletedAt: null } });
   }
 
   async findById(ctx: AuthUserContext, id: string) {
-    const restaurant = await this.prisma.restaurant.findUnique({ where: { id } });
+    const restaurant = await this.prisma.restaurant.findFirst({ where: { id, deletedAt: null } });
     if (!restaurant) throw new NotFoundException("Restaurant not found");
     if (ctx.globalRole !== "SUPER_ADMIN" && !ctx.restaurantIds.includes(restaurant.id)) {
       throw new ForbiddenException("Access denied");

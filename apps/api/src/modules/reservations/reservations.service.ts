@@ -1,10 +1,13 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { ReservationStatus, TableStatus } from "@prisma/client";
+import { Prisma, ReservationStatus, TableStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuthUserContext } from "../auth/types";
 import { CreateFloorPlanDto } from "./dto/create-floor-plan.dto";
 import { CreateReservationDto } from "./dto/create-reservation.dto";
 import { CreateTableDto } from "./dto/create-table.dto";
+import { UpdateReservationDto } from "./dto/update-reservation.dto";
+
+const ACTIVE_STATUSES: ReservationStatus[] = [ReservationStatus.PENDING, ReservationStatus.CONFIRMED];
 
 export function reservationOverlaps(
   start: Date,
@@ -53,6 +56,41 @@ export class ReservationsService {
     });
     if (!floorPlan) {
       throw new NotFoundException("Floor plan not found");
+    }
+  }
+
+  private async ensureTableIsBookable(restaurantId: string, tableId: string, branchId?: string | null): Promise<void> {
+    const table = await this.prisma.restaurantTable.findFirst({ where: { id: tableId, restaurantId, deletedAt: null } });
+    if (!table) throw new NotFoundException("Table not found");
+    if (branchId && table.branchId !== branchId) {
+      throw new ConflictException("Table does not belong to the selected branch");
+    }
+  }
+
+  // Serialises bookings for one table so two simultaneous requests cannot both see it as free.
+  private async lockTable(tx: Prisma.TransactionClient, tableId: string): Promise<void> {
+    await tx.$queryRaw`SELECT id FROM RestaurantTable WHERE id = ${tableId} FOR UPDATE`;
+  }
+
+  private async ensureTableIsFree(
+    tx: Prisma.TransactionClient,
+    tableId: string,
+    start: Date,
+    durationMinutes: number,
+    ignoreReservationId?: string
+  ): Promise<void> {
+    const end = new Date(start.getTime() + durationMinutes * 60000);
+    const candidates = await tx.reservation.findMany({
+      where: {
+        tableId,
+        deletedAt: null,
+        status: { in: ACTIVE_STATUSES },
+        reservationDate: { lt: end },
+        ...(ignoreReservationId ? { id: { not: ignoreReservationId } } : {})
+      }
+    });
+    if (candidates.some((other) => reservationOverlaps(start, end, other.reservationDate, other.durationMinutes))) {
+      throw new ConflictException("The selected table is already reserved during that time");
     }
   }
 
@@ -225,38 +263,17 @@ export class ReservationsService {
     await this.ensureBranchBelongsToRestaurant(dto.restaurantId, dto.branchId);
 
     if (dto.tableId) {
-      const table = await this.prisma.restaurantTable.findFirst({ where: { id: dto.tableId, restaurantId: dto.restaurantId, deletedAt: null } });
-      if (!table) throw new NotFoundException("Table not found");
-      if (dto.branchId && table.branchId !== dto.branchId) {
-        throw new ConflictException("Table does not belong to the selected branch");
-      }
+      await this.ensureTableIsBookable(dto.restaurantId, dto.tableId, dto.branchId);
     }
 
     const reservationDate = new Date(dto.reservationTime);
-    const endTime = new Date(reservationDate.getTime() + (dto.durationMinutes ?? 90) * 60000);
+    const durationMinutes = dto.durationMinutes ?? 90;
+    const status = dto.status ?? ReservationStatus.PENDING;
 
     return this.prisma.$transaction(async (tx) => {
-      const existingReservations = await tx.reservation.findMany({
-        where: {
-          restaurantId: dto.restaurantId,
-          deletedAt: null,
-          status: { in: [ReservationStatus.PENDING, ReservationStatus.CONFIRMED] },
-          ...(dto.tableId ? { tableId: dto.tableId } : {}),
-          ...(dto.branchId ? { branchId: dto.branchId } : {})
-        }
-      });
-
-      const hasOverlap = existingReservations.some((existingReservation) => {
-        return reservationOverlaps(
-          reservationDate,
-          endTime,
-          existingReservation.reservationDate,
-          existingReservation.durationMinutes
-        );
-      });
-
-      if (hasOverlap) {
-        throw new ConflictException("The selected table is already reserved during that time");
+      if (dto.tableId && ACTIVE_STATUSES.includes(status)) {
+        await this.lockTable(tx, dto.tableId);
+        await this.ensureTableIsFree(tx, dto.tableId, reservationDate, durationMinutes);
       }
 
       return tx.reservation.create({
@@ -269,8 +286,8 @@ export class ReservationsService {
           customerPhone: dto.customerPhone ?? null,
           partySize: dto.partySize,
           reservationDate,
-          durationMinutes: dto.durationMinutes ?? 90,
-          status: dto.status ?? ReservationStatus.PENDING,
+          durationMinutes,
+          status,
           notes: dto.notes ?? null
         },
         include: { branch: true, table: true }
@@ -285,26 +302,57 @@ export class ReservationsService {
     return reservation;
   }
 
-  async updateReservation(id: string, dto: Partial<CreateReservationDto>, ctx: AuthUserContext) {
-    const reservation = await this.prisma.reservation.findFirst({ where: { id, deletedAt: null } });
-    if (!reservation) throw new NotFoundException("Reservation not found");
-    await this.ensureRestaurantAccess(ctx, reservation.restaurantId);
+  async updateReservation(id: string, dto: UpdateReservationDto, ctx: AuthUserContext) {
+    const reservation = await this.getReservation(id, ctx);
     if (dto.branchId) {
       await this.ensureBranchBelongsToRestaurant(reservation.restaurantId, dto.branchId);
     }
+    if (dto.tableId !== undefined || dto.branchId !== undefined) {
+      const tableId = dto.tableId !== undefined ? dto.tableId : reservation.tableId;
+      const branchId = dto.branchId !== undefined ? dto.branchId : reservation.branchId;
+      if (tableId) {
+        await this.ensureTableIsBookable(reservation.restaurantId, tableId, branchId);
+      }
+    }
 
-    return this.prisma.reservation.update({
-      where: { id },
-      data: {
-        ...(dto.branchId !== undefined ? { branchId: dto.branchId ?? null } : {}),
-        ...(dto.tableId !== undefined ? { tableId: dto.tableId ?? null } : {}),
-        ...(dto.partySize !== undefined ? { partySize: dto.partySize } : {}),
-        ...(dto.reservationTime ? { reservationDate: new Date(dto.reservationTime) } : {}),
-        ...(dto.durationMinutes !== undefined ? { durationMinutes: dto.durationMinutes } : {}),
-        ...(dto.status ? { status: dto.status } : {}),
-        ...(dto.notes !== undefined ? { notes: dto.notes ?? null } : {})
-      },
-      include: { branch: true, table: true }
+    return this.prisma.$transaction(async (tx) => {
+      // Lock before the first plain read so the reads below see any booking that committed while we waited.
+      const [locked] = await tx.$queryRaw<Array<{ tableId: string | null }>>`
+        SELECT tableId FROM Reservation WHERE id = ${id} AND deletedAt IS NULL FOR UPDATE`;
+      if (!locked) throw new NotFoundException("Reservation not found");
+      const tableId = dto.tableId !== undefined ? dto.tableId : locked.tableId;
+      if (tableId) {
+        await this.lockTable(tx, tableId);
+      }
+
+      const current = await tx.reservation.findUniqueOrThrow({ where: { id } });
+      const reservationDate = dto.reservationTime ? new Date(dto.reservationTime) : current.reservationDate;
+      const durationMinutes = dto.durationMinutes ?? current.durationMinutes;
+      const status = dto.status ?? current.status;
+
+      // Only a change that claims a new slot needs checking; confirming or cancelling does not.
+      const claimsSlot =
+        tableId !== current.tableId ||
+        reservationDate.getTime() !== current.reservationDate.getTime() ||
+        durationMinutes !== current.durationMinutes ||
+        !ACTIVE_STATUSES.includes(current.status);
+      if (tableId && ACTIVE_STATUSES.includes(status) && claimsSlot) {
+        await this.ensureTableIsFree(tx, tableId, reservationDate, durationMinutes, id);
+      }
+
+      return tx.reservation.update({
+        where: { id },
+        data: {
+          ...(dto.branchId !== undefined ? { branchId: dto.branchId ?? null } : {}),
+          ...(dto.partySize !== undefined ? { partySize: dto.partySize } : {}),
+          ...(dto.notes !== undefined ? { notes: dto.notes ?? null } : {}),
+          tableId: tableId ?? null,
+          reservationDate,
+          durationMinutes,
+          status
+        },
+        include: { branch: true, table: true }
+      });
     });
   }
 

@@ -35,12 +35,12 @@ export class StaffService {
   }
 
   async list(ctx: AuthUserContext) {
-    if (ctx.globalRole === "SUPER_ADMIN") return this.prisma.restaurantStaff.findMany();
-    return this.prisma.restaurantStaff.findMany({ where: { restaurantId: { in: ctx.restaurantIds } } });
+    if (ctx.globalRole === "SUPER_ADMIN") return this.prisma.restaurantStaff.findMany({ where: { deletedAt: null, restaurant: { deletedAt: null } } });
+    return this.prisma.restaurantStaff.findMany({ where: { restaurantId: { in: ctx.restaurantIds }, deletedAt: null, restaurant: { deletedAt: null } } });
   }
 
   async findById(ctx: AuthUserContext, id: string) {
-    const staff = await this.prisma.restaurantStaff.findUnique({ where: { id } });
+    const staff = await this.prisma.restaurantStaff.findFirst({ where: { id, deletedAt: null, restaurant: { deletedAt: null } } });
     if (!staff) throw new NotFoundException("Staff not found");
     if (ctx.globalRole !== "SUPER_ADMIN" && !ctx.restaurantIds.includes(staff.restaurantId)) {
       throw new ForbiddenException("Access denied");
