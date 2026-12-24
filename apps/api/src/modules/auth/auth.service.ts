@@ -107,11 +107,15 @@ export class AuthService {
       where: { id: userId },
       include: {
         staffMemberships: {
-          where: { deletedAt: null },
+          where: { deletedAt: null, restaurant: { deletedAt: null } },
           select: {
             restaurantId: true,
             branchId: true
           }
+        },
+        restaurantsOwned: {
+          where: { deletedAt: null },
+          select: { id: true }
         }
       }
     });
@@ -124,7 +128,13 @@ export class AuthService {
       sub: user.id,
       email: user.email,
       globalRole: user.globalRole,
-      restaurantIds: user.staffMemberships.map((membership) => membership.restaurantId),
+      // Owners have access to their restaurants even without a staff membership.
+      restaurantIds: Array.from(
+        new Set([
+          ...user.staffMemberships.map((membership) => membership.restaurantId),
+          ...user.restaurantsOwned.map((restaurant) => restaurant.id)
+        ])
+      ),
       branchIds: user.staffMemberships.flatMap((membership) =>
         membership.branchId ? [membership.branchId] : []
       )

@@ -23,20 +23,21 @@ type OrderLine = {
   qty: number;
 };
 
-const demoTables = [
-  { number: "T1", status: "Occupied", guests: 2 },
-  { number: "T2", status: "Ready", guests: 4 },
-  { number: "T3", status: "Reserved", guests: 2 },
-  { number: "T4", status: "Occupied", guests: 6 },
-  { number: "T5", status: "Prep", guests: 3 },
-  { number: "T6", status: "Ready", guests: 2 }
-];
+type PosTable = {
+  id: string;
+  tableNumber: string;
+  name?: string | null;
+  capacity: number;
+  status: string;
+};
 
 export default function PosPage(): JSX.Element {
   const [restaurantId, setRestaurantId] = useState<string | null>(null);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [order, setOrder] = useState<OrderLine[]>([]);
+  const [tables, setTables] = useState<PosTable[]>([]);
+  const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,12 +59,17 @@ export default function PosPage(): JSX.Element {
 
     setRestaurantId(selectedRestaurantId);
 
-    void apiFetch<MenuItem[]>(`/menu/items/${selectedRestaurantId}`)
-      .then((items) => {
+    void Promise.all([
+      apiFetch<MenuItem[]>(`/menu/items/${selectedRestaurantId}`),
+      apiFetch<PosTable[]>(`/tables?restaurantId=${selectedRestaurantId}`)
+    ])
+      .then(([items, liveTables]) => {
         setMenuItems(Array.isArray(items) ? items : []);
+        setTables(Array.isArray(liveTables) ? liveTables : []);
+        setSelectedTableId(liveTables[0]?.id ?? null);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : "Unable to load menu items.");
+        setError(err instanceof Error ? err.message : "Unable to load POS data.");
       })
       .finally(() => {
         setLoading(false);
@@ -106,6 +112,26 @@ export default function PosPage(): JSX.Element {
     );
   }
 
+  async function sendToKitchen(): Promise<void> {
+    if (!selectedTableId || order.length === 0) {
+      setError("Select a table and add at least one item before sending.");
+      return;
+    }
+    try {
+      await apiFetch(`/tables/${selectedTableId}/status`, {
+        method: "PUT",
+        body: JSON.stringify({ status: "OCCUPIED" })
+      });
+      setTables((current) => current.map((table) =>
+        table.id === selectedTableId ? { ...table, status: "OCCUPIED" } : table
+      ));
+      setOrder([]);
+      setError("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to send the order.");
+    }
+  }
+
   const subtotal = order.reduce((sum, item) => sum + item.price * item.qty, 0);
   const serviceFee = subtotal * 0.1;
   const total = subtotal + serviceFee;
@@ -117,24 +143,30 @@ export default function PosPage(): JSX.Element {
           <aside className="pos-sidebar">
             <div className="pos-panel-header">
               <h3>Tables</h3>
-              <span>{demoTables.length} active</span>
+              <span>{tables.length} active</span>
             </div>
 
             <div className="table-list">
-              {demoTables.map((table) => (
-                <button key={table.number} type="button" className={`table-chip table-${table.status.toLowerCase().replace(/\s+/g, "-")}`}>
-                  <span className="table-number">{table.number}</span>
-                  <span className="table-meta">{table.guests} guests</span>
-                  <small>{table.status}</small>
+              {tables.map((table) => (
+                <button
+                  key={table.id}
+                  type="button"
+                  onClick={() => setSelectedTableId(table.id)}
+                  className={`table-chip table-${table.status.toLowerCase().replace(/\s+/g, "-")} ${selectedTableId === table.id ? "active" : ""}`}
+                >
+                  <span className="table-number">{table.name ?? table.tableNumber}</span>
+                  <span className="table-meta">{table.capacity} seats</span>
+                  <small>{table.status.replace("_", " ")}</small>
                 </button>
               ))}
+              {tables.length === 0 ? <div className="empty-order-state">No tables configured.</div> : null}
             </div>
           </aside>
 
           <section className="pos-order-panel">
             <div className="pos-panel-header">
               <h3>Current order</h3>
-              <span>Table T2</span>
+              <span>{tables.find((table) => table.id === selectedTableId)?.name ?? tables.find((table) => table.id === selectedTableId)?.tableNumber ?? "No table"}</span>
             </div>
 
             <div className="order-lines">
@@ -164,9 +196,9 @@ export default function PosPage(): JSX.Element {
             </div>
 
             <div className="order-actions">
-              <button type="button" className="ui-button ui-button-secondary">Hold</button>
-              <button type="button" className="ui-button ui-button-secondary">Split</button>
-              <button type="button" className="ui-button ui-button-primary">Send to kitchen</button>
+              <button type="button" className="ui-button ui-button-secondary" disabled>Hold</button>
+              <button type="button" className="ui-button ui-button-secondary" disabled>Split</button>
+              <button type="button" className="ui-button ui-button-primary" onClick={() => void sendToKitchen()} disabled={order.length === 0}>Send to kitchen</button>
             </div>
           </section>
 

@@ -1,9 +1,12 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import { AppShell } from "../components/app-shell";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import { AuthGuard } from "../components/auth-guard";
-import { apiFetch } from "../lib/api";
+import { clearAuthTokens, apiFetch } from "../lib/api";
+import { ModernFloorPlan } from "../components/modern-floor-plan";
+import { ReservationsPanel } from "../components/reservations-panel";
+import { ModernHeader } from "../components/modern-header";
 
 type FloorPlan = {
   id: string;
@@ -31,321 +34,354 @@ type RestaurantTable = {
   rotation?: number | null;
 };
 
-type FloorPlanForm = {
-  restaurantId: string;
-  branchId: string;
+type Restaurant = {
+  id: string;
   name: string;
-  description: string;
-  width: string;
-  height: string;
+  slug: string;
 };
 
-type TableForm = {
-  restaurantId: string;
-  branchId: string;
-  floorPlanId: string;
-  name: string;
-  tableNumber: string;
-  capacity: string;
-  status: string;
-  width: string;
-  height: string;
-  x: string;
-  y: string;
-  rotation: string;
+type Reservation = {
+  id: string;
+  guestName: string;
+  time: string;
+  partySize: number;
+  status: "confirmed" | "pending" | "checked-in";
+  tableNumber?: string;
 };
 
 export default function TablesPage(): JSX.Element {
+  const router = useRouter();
+  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [floorPlans, setFloorPlans] = useState<FloorPlan[]>([]);
   const [tables, setTables] = useState<RestaurantTable[]>([]);
+  const [reservations, setReservations] = useState<Reservation[]>([]);
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string | null>(null);
+  const [selectedFloorPlanId, setSelectedFloorPlanId] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split("T")[0] ?? "");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [submittingFloorPlan, setSubmittingFloorPlan] = useState(false);
-  const [submittingTable, setSubmittingTable] = useState(false);
-  const [floorPlanForm, setFloorPlanForm] = useState<FloorPlanForm>({
-    restaurantId: "",
-    branchId: "",
-    name: "",
-    description: "",
-    width: "800",
-    height: "600"
-  });
-  const [tableForm, setTableForm] = useState<TableForm>({
-    restaurantId: "",
-    branchId: "",
-    floorPlanId: "",
-    name: "",
-    tableNumber: "",
-    capacity: "2",
-    status: "AVAILABLE",
-    width: "80",
-    height: "80",
-    x: "0",
-    y: "0",
-    rotation: "0"
-  });
 
-  const loadFloorPlans = useCallback(async (restaurantId?: string | null): Promise<void> => {
-    try {
-      const data = await apiFetch<FloorPlan[]>("/floors");
-      const items = Array.isArray(data) ? data : [];
-      setFloorPlans(restaurantId ? items.filter((plan) => plan.restaurantId === restaurantId) : items);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load floor plans");
-    }
+  const loadRestaurants = useCallback(async (): Promise<Restaurant[]> => {
+    const data = await apiFetch<Restaurant[]>("/restaurants");
+    const items = Array.isArray(data) ? data : [];
+    setRestaurants(items);
+    return items;
   }, []);
 
-  const loadTables = useCallback(async (restaurantId?: string | null): Promise<void> => {
-    try {
-      const data = await apiFetch<RestaurantTable[]>("/tables");
-      const items = Array.isArray(data) ? data : [];
-      setTables(restaurantId ? items.filter((item) => item.restaurantId === restaurantId) : items);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load tables");
-    }
-  }, []);
+  const loadFloorPlans = useCallback(
+    async (restaurantId?: string | null): Promise<void> => {
+      try {
+        const data = await apiFetch<FloorPlan[]>("/floors");
+        const items = Array.isArray(data) ? data : [];
+        setFloorPlans(restaurantId ? items.filter((plan) => plan.restaurantId === restaurantId) : items);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Unable to load floor plans");
+      }
+    },
+    []
+  );
 
-  const refreshData = useCallback(async (restaurantId?: string | null): Promise<void> => {
-    setLoading(true);
-    setError(null);
-    try {
-      await Promise.all([loadFloorPlans(restaurantId), loadTables(restaurantId)]);
-    } finally {
-      setLoading(false);
-    }
-  }, [loadFloorPlans, loadTables]);
+  const loadTables = useCallback(
+    async (restaurantId?: string | null): Promise<void> => {
+      try {
+        const data = await apiFetch<RestaurantTable[]>("/tables");
+        const items = Array.isArray(data) ? data : [];
+        setTables(restaurantId ? items.filter((item) => item.restaurantId === restaurantId) : items);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Unable to load tables");
+      }
+    },
+    []
+  );
+
+  const loadReservations = useCallback(
+    async (restaurantId?: string | null): Promise<void> => {
+      try {
+        const data = await apiFetch<Reservation[]>("/reservations");
+        const items = Array.isArray(data) ? data : [];
+        setReservations(restaurantId ? items.filter((res) => res.id) : items);
+      } catch (err) {
+        // Reservations are optional, don't block on failure
+        setReservations([]);
+      }
+    },
+    []
+  );
+
+  const refreshData = useCallback(
+    async (restaurantId?: string | null): Promise<void> => {
+      setLoading(true);
+      setError(null);
+      try {
+        await Promise.all([loadFloorPlans(restaurantId), loadTables(restaurantId), loadReservations(restaurantId)]);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loadFloorPlans, loadTables, loadReservations]
+  );
 
   useEffect(() => {
-    const storedRestaurantId = window.localStorage.getItem("selectedRestaurantId");
-    if (storedRestaurantId) {
-      setSelectedRestaurantId(storedRestaurantId);
-      setFloorPlanForm((current) => ({ ...current, restaurantId: storedRestaurantId }));
-      setTableForm((current) => ({ ...current, restaurantId: storedRestaurantId }));
-    }
-    void refreshData(storedRestaurantId);
-  }, [refreshData]);
+    const initialize = async (): Promise<void> => {
+      try {
+        const storedRestaurantId = window.localStorage.getItem("selectedRestaurantId");
+        const items = await loadRestaurants();
+        const validStoredRestaurantId =
+          storedRestaurantId && items.some((restaurant) => restaurant.id === storedRestaurantId)
+            ? storedRestaurantId
+            : null;
+        const fallbackRestaurantId = validStoredRestaurantId ?? items[0]?.id ?? null;
+        setSelectedRestaurantId(fallbackRestaurantId);
+        await refreshData(fallbackRestaurantId);
 
-  async function handleCreateFloorPlan(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    const restaurantId = selectedRestaurantId ?? floorPlanForm.restaurantId;
-    if (!restaurantId) {
-      setError("Select a restaurant before creating a floor plan.");
-      return;
-    }
+        if (fallbackRestaurantId) {
+          const floorPlanData = await apiFetch<FloorPlan[]>("/floors");
+          const validFloorPlans = Array.isArray(floorPlanData)
+            ? floorPlanData.filter((plan) => plan.restaurantId === fallbackRestaurantId)
+            : [];
+          if (validFloorPlans.length > 0 && !selectedFloorPlanId) {
+            setSelectedFloorPlanId(validFloorPlans[0]?.id ?? null);
+          }
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Unable to load data";
+        if (message.toLowerCase().includes("unauthorized") || message.includes("401")) {
+          clearAuthTokens();
+          router.replace("/login");
+          return;
+        }
+        setError(message);
+        setLoading(false);
+      }
+    };
 
-    setSubmittingFloorPlan(true);
-    setError(null);
-    try {
-      await apiFetch<FloorPlan>("/floors", {
-        method: "POST",
-        body: JSON.stringify({
-          restaurantId,
-          branchId: floorPlanForm.branchId || undefined,
-          name: floorPlanForm.name,
-          description: floorPlanForm.description || undefined,
-          width: Number(floorPlanForm.width),
-          height: Number(floorPlanForm.height)
-        })
-      });
-      setFloorPlanForm({ restaurantId, branchId: "", name: "", description: "", width: "800", height: "600" });
-      await refreshData(restaurantId);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to create floor plan");
-    } finally {
-      setSubmittingFloorPlan(false);
-    }
-  }
+    void initialize();
+  }, [loadRestaurants, refreshData, router, selectedFloorPlanId]);
 
-  async function handleCreateTable(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    const restaurantId = selectedRestaurantId ?? tableForm.restaurantId;
-    if (!restaurantId) {
-      setError("Select a restaurant before creating a table.");
-      return;
-    }
+  const currentFloorPlan = floorPlans.find((plan) => plan.id === selectedFloorPlanId) || null;
+  const currentTables = selectedFloorPlanId
+    ? tables.filter((t) => t.floorPlanId === selectedFloorPlanId)
+    : tables;
 
-    setSubmittingTable(true);
-    setError(null);
-    try {
-      await apiFetch<RestaurantTable>("/tables", {
-        method: "POST",
-        body: JSON.stringify({
-          restaurantId,
-          branchId: tableForm.branchId || undefined,
-          floorPlanId: tableForm.floorPlanId || undefined,
-          name: tableForm.name,
-          tableNumber: tableForm.tableNumber || undefined,
-          capacity: Number(tableForm.capacity),
-          status: tableForm.status,
-          width: Number(tableForm.width),
-          height: Number(tableForm.height),
-          x: Number(tableForm.x),
-          y: Number(tableForm.y),
-          rotation: Number(tableForm.rotation)
-        })
-      });
-      setTableForm({
-        restaurantId,
-        branchId: "",
-        floorPlanId: "",
-        name: "",
-        tableNumber: "",
-        capacity: "2",
-        status: "AVAILABLE",
-        width: "80",
-        height: "80",
-        x: "0",
-        y: "0",
-        rotation: "0"
-      });
-      await refreshData(restaurantId);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to create table");
-    } finally {
-      setSubmittingTable(false);
-    }
-  }
+  const mappedTables = currentTables.map((t) => ({
+    id: t.id,
+    name: t.name,
+    ...(t.tableNumber ? { tableNumber: t.tableNumber } : {}),
+    capacity: t.capacity,
+    status: t.status || "AVAILABLE",
+    x: t.x || 0,
+    y: t.y || 0,
+    width: t.width || 60,
+    height: t.height || 60
+  }));
 
   return (
     <AuthGuard allowedRoles={["SUPER_ADMIN", "RESTAURANT_OWNER", "MANAGER", "FOH", "KITCHEN", "DRIVER"]}>
-      <AppShell title="Tables & Floor Plans" description="Manage restaurant seating layouts and table availability for the selected restaurant.">
-        {selectedRestaurantId ? (
-          <div style={{ color: "#334155", marginBottom: "1.25rem" }}>Selected restaurant: {selectedRestaurantId}</div>
-        ) : null}
+      <ModernHeader title="Floor Plan & Reservations" showBackButton={true} />
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "1.5rem" }}>
-          <section style={{ background: "white", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "1rem" }}>
-            <h2 style={{ marginTop: 0 }}>Create floor plan</h2>
-            <form onSubmit={handleCreateFloorPlan} style={{ display: "grid", gap: "0.75rem" }}>
-              <label>
-                <div>Name</div>
-                <input value={floorPlanForm.name} onChange={(event) => setFloorPlanForm({ ...floorPlanForm, name: event.target.value })} style={{ width: "100%", padding: "0.6rem" }} />
-              </label>
-              <label>
-                <div>Description</div>
-                <input value={floorPlanForm.description} onChange={(event) => setFloorPlanForm({ ...floorPlanForm, description: event.target.value })} style={{ width: "100%", padding: "0.6rem" }} />
-              </label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
-                <label>
-                  <div>Branch ID</div>
-                  <input value={floorPlanForm.branchId} onChange={(event) => setFloorPlanForm({ ...floorPlanForm, branchId: event.target.value })} style={{ width: "100%", padding: "0.6rem" }} />
-                </label>
-                <div />
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
-                <label>
-                  <div>Width</div>
-                  <input type="number" min={1} value={floorPlanForm.width} onChange={(event) => setFloorPlanForm({ ...floorPlanForm, width: event.target.value })} style={{ width: "100%", padding: "0.6rem" }} />
-                </label>
-                <label>
-                  <div>Height</div>
-                  <input type="number" min={1} value={floorPlanForm.height} onChange={(event) => setFloorPlanForm({ ...floorPlanForm, height: event.target.value })} style={{ width: "100%", padding: "0.6rem" }} />
-                </label>
-              </div>
-              <button type="submit" disabled={submittingFloorPlan || !selectedRestaurantId} style={{ padding: "0.7rem 1rem", cursor: "pointer" }}>
-                {submittingFloorPlan ? "Creating…" : "Create floor plan"}
-              </button>
-            </form>
-          </section>
+      <div
+        style={{
+          display: "flex",
+          height: "calc(100vh - 64px)",
+          background: "#f0f4f8",
+          marginTop: "64px",
+          overflow: "hidden"
+        }}
+      >
+        {/* Left Sidebar - Modern Styling */}
+        <div
+          style={{
+            width: "320px",
+            background: "white",
+            borderRight: "1px solid #e2e8f0",
+            display: "flex",
+            flexDirection: "column",
+            overflowY: "auto",
+            boxShadow: "1px 0 3px rgba(0, 0, 0, 0.05)"
+          }}
+        >
+          {/* Restaurant Section */}
+          <div style={{ padding: "1.5rem", borderBottom: "1px solid #e2e8f0" }}>
+            <div style={{ fontSize: "0.75rem", fontWeight: "700", color: "#64748b", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "0.75rem" }}>
+              🏪 Select Restaurant
+            </div>
+            <select
+              value={selectedRestaurantId || ""}
+              onChange={(e) => {
+                setSelectedRestaurantId(e.target.value);
+                window.localStorage.setItem("selectedRestaurantId", e.target.value);
+                refreshData(e.target.value);
+              }}
+              style={{
+                width: "100%",
+                padding: "0.75rem 1rem",
+                border: "1px solid #cbd5e1",
+                borderRadius: "0.5rem",
+                fontSize: "0.9rem",
+                background: "white",
+                cursor: "pointer",
+                fontWeight: "500",
+                color: "#1e293b",
+                transition: "all 0.2s"
+              }}
+            >
+              {restaurants.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </div>
 
-          <section style={{ background: "white", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "1rem" }}>
-            <h2 style={{ marginTop: 0 }}>Create table</h2>
-            <form onSubmit={handleCreateTable} style={{ display: "grid", gap: "0.75rem" }}>
-              <label>
-                <div>Name</div>
-                <input value={tableForm.name} onChange={(event) => setTableForm({ ...tableForm, name: event.target.value })} style={{ width: "100%", padding: "0.6rem" }} />
-              </label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
-                <label>
-                  <div>Table number</div>
-                  <input value={tableForm.tableNumber} onChange={(event) => setTableForm({ ...tableForm, tableNumber: event.target.value })} style={{ width: "100%", padding: "0.6rem" }} />
-                </label>
-                <label>
-                  <div>Capacity</div>
-                  <input type="number" min={1} value={tableForm.capacity} onChange={(event) => setTableForm({ ...tableForm, capacity: event.target.value })} style={{ width: "100%", padding: "0.6rem" }} />
-                </label>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
-                <label>
-                  <div>Branch ID</div>
-                  <input value={tableForm.branchId} onChange={(event) => setTableForm({ ...tableForm, branchId: event.target.value })} style={{ width: "100%", padding: "0.6rem" }} />
-                </label>
-                <label>
-                  <div>Floor plan ID</div>
-                  <input value={tableForm.floorPlanId} onChange={(event) => setTableForm({ ...tableForm, floorPlanId: event.target.value })} style={{ width: "100%", padding: "0.6rem" }} />
-                </label>
-              </div>
-              <label>
-                <div>Status</div>
-                <select value={tableForm.status} onChange={(event) => setTableForm({ ...tableForm, status: event.target.value })} style={{ width: "100%", padding: "0.6rem" }}>
-                  <option value="AVAILABLE">AVAILABLE</option>
-                  <option value="RESERVED">RESERVED</option>
-                  <option value="OCCUPIED">OCCUPIED</option>
-                  <option value="CLEANING">CLEANING</option>
-                </select>
-              </label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "0.75rem" }}>
-                <label>
-                  <div>Width</div>
-                  <input type="number" value={tableForm.width} onChange={(event) => setTableForm({ ...tableForm, width: event.target.value })} style={{ width: "100%", padding: "0.6rem" }} />
-                </label>
-                <label>
-                  <div>Height</div>
-                  <input type="number" value={tableForm.height} onChange={(event) => setTableForm({ ...tableForm, height: event.target.value })} style={{ width: "100%", padding: "0.6rem" }} />
-                </label>
-                <label>
-                  <div>X</div>
-                  <input type="number" value={tableForm.x} onChange={(event) => setTableForm({ ...tableForm, x: event.target.value })} style={{ width: "100%", padding: "0.6rem" }} />
-                </label>
-                <label>
-                  <div>Y</div>
-                  <input type="number" value={tableForm.y} onChange={(event) => setTableForm({ ...tableForm, y: event.target.value })} style={{ width: "100%", padding: "0.6rem" }} />
-                </label>
-              </div>
-              <label>
-                <div>Rotation</div>
-                <input type="number" value={tableForm.rotation} onChange={(event) => setTableForm({ ...tableForm, rotation: event.target.value })} style={{ width: "100%", padding: "0.6rem" }} />
-              </label>
-              <button type="submit" disabled={submittingTable || !selectedRestaurantId} style={{ padding: "0.7rem 1rem", cursor: "pointer" }}>
-                {submittingTable ? "Creating…" : "Create table"}
-              </button>
-            </form>
-          </section>
+          {/* Floor Plans Section */}
+          <div style={{ padding: "1.5rem", borderBottom: "1px solid #e2e8f0" }}>
+            <div style={{ fontSize: "0.75rem", fontWeight: "700", color: "#64748b", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "1rem" }}>
+              🗺️ Floor Plans ({floorPlans.length})
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+              {floorPlans.length === 0 ? (
+                <div style={{ padding: "1rem", textAlign: "center", color: "#94a3b8", fontSize: "0.875rem" }}>
+                  No floor plans available
+                </div>
+              ) : (
+                floorPlans.map((plan) => (
+                  <button
+                    key={plan.id}
+                    onClick={() => setSelectedFloorPlanId(plan.id)}
+                    style={{
+                      padding: "0.875rem 1rem",
+                      background: selectedFloorPlanId === plan.id ? "linear-gradient(135deg, #f97316 0%, #ea580c 100%)" : "#f8fafc",
+                      color: selectedFloorPlanId === plan.id ? "white" : "#1e293b",
+                      border: selectedFloorPlanId === plan.id ? "1px solid transparent" : "1px solid #e2e8f0",
+                      borderRadius: "0.5rem",
+                      cursor: "pointer",
+                      fontSize: "0.875rem",
+                      fontWeight: selectedFloorPlanId === plan.id ? "600" : "500",
+                      textAlign: "left",
+                      transition: "all 0.2s",
+                      boxShadow: selectedFloorPlanId === plan.id ? "0 4px 12px rgba(249, 115, 22, 0.3)" : "none"
+                    }}
+                    onMouseEnter={(e) => {
+                      if (selectedFloorPlanId !== plan.id) {
+                        e.currentTarget.style.background = "#f1f5f9";
+                        e.currentTarget.style.borderColor = "#cbd5e1";
+                      }
+                    }}
+                    onMouseLeave={(e) => {
+                      if (selectedFloorPlanId !== plan.id) {
+                        e.currentTarget.style.background = "#f8fafc";
+                        e.currentTarget.style.borderColor = "#e2e8f0";
+                      }
+                    }}
+                  >
+                    <div style={{ fontWeight: "600", marginBottom: "0.25rem" }}>{plan.name}</div>
+                    <div style={{ fontSize: "0.75rem", opacity: 0.8 }}>
+                      {plan.width}×{plan.height}px • {tables.filter((t) => t.floorPlanId === plan.id).length} tables
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+
+          {/* Date Selector Section */}
+          <div style={{ padding: "1.5rem" }}>
+            <div style={{ fontSize: "0.75rem", fontWeight: "700", color: "#64748b", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "0.75rem" }}>
+              📅 Select Date
+            </div>
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              style={{
+                width: "100%",
+                padding: "0.75rem 1rem",
+                border: "1px solid #cbd5e1",
+                borderRadius: "0.5rem",
+                fontSize: "0.9rem",
+                background: "white",
+                cursor: "pointer",
+                fontWeight: "500",
+                color: "#1e293b",
+                transition: "all 0.2s"
+              }}
+            />
+            <div style={{ fontSize: "0.75rem", color: "#94a3b8", marginTop: "0.5rem" }}>
+              {new Date(selectedDate).toLocaleDateString("en-US", { month: "long", day: "numeric", weekday: "long" })}
+            </div>
+          </div>
         </div>
 
-        {loading ? <p>Loading floor plans and tables…</p> : null}
-        {error ? <p style={{ color: "#b91c1c" }}>{error}</p> : null}
+        {/* Main Content Area */}
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+          {/* Content Header with Summary */}
+          <div
+            style={{
+              padding: "1.5rem",
+              background: "white",
+              borderBottom: "1px solid #e2e8f0",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center"
+            }}
+          >
+            <div>
+              <div style={{ fontSize: "0.875rem", color: "#64748b", marginBottom: "0.5rem" }}>
+                {new Date(selectedDate).toLocaleDateString("en-US", { month: "short", day: "numeric", weekday: "short" })}
+              </div>
+              <h2 style={{ margin: 0, fontSize: "1.75rem", fontWeight: "700", color: "#0f172a" }}>
+                {currentFloorPlan?.name || "Floor Plan"}
+              </h2>
+              <div style={{ fontSize: "0.875rem", color: "#94a3b8", marginTop: "0.5rem" }}>
+                {mappedTables.length} tables • {mappedTables.filter(t => t.status === "AVAILABLE").length} available
+              </div>
+            </div>
+            {error && (
+              <div style={{ padding: "1rem", background: "#fee2e2", color: "#991b1b", borderRadius: "0.5rem", fontSize: "0.875rem", fontWeight: "500", border: "1px solid #fecaca" }}>
+                ⚠️ {error}
+              </div>
+            )}
+          </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.5rem", marginTop: "1.5rem" }}>
-          <section>
-            <h2>Floor plans</h2>
-            <ul style={{ display: "grid", gap: "0.7rem", paddingLeft: "1rem" }}>
-              {floorPlans.map((plan) => (
-                <li key={plan.id} style={{ background: "white", padding: "0.8rem", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
-                  <strong>{plan.name}</strong>
-                  <div style={{ color: "#64748b" }}>{plan.description ?? "No description"}</div>
-                  <div style={{ color: "#64748b" }}>Size: {plan.width ?? 800} x {plan.height ?? 600}</div>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section>
-            <h2>Tables</h2>
-            <ul style={{ display: "grid", gap: "0.7rem", paddingLeft: "1rem" }}>
-              {tables.map((table) => (
-                <li key={table.id} style={{ background: "white", padding: "0.8rem", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
-                  <strong>{table.name}</strong> — {table.tableNumber ?? "No number"}
-                  <div style={{ color: "#64748b" }}>Capacity: {table.capacity}, Status: {table.status ?? "AVAILABLE"}</div>
-                  {table.branchId ? <div style={{ color: "#64748b" }}>Branch: {table.branchId}</div> : null}
-                  {table.floorPlanId ? <div style={{ color: "#64748b" }}>Floor plan: {table.floorPlanId}</div> : null}
-                </li>
-              ))}
-            </ul>
-          </section>
+          {/* Floor Plan Canvas - Main Area */}
+          <div style={{ flex: 1, overflow: "auto", padding: "2rem", background: "#f0f4f8" }}>
+            <ModernFloorPlan
+              floorPlan={
+                currentFloorPlan
+                  ? {
+                      id: currentFloorPlan.id,
+                      name: currentFloorPlan.name,
+                      width: currentFloorPlan.width || 800,
+                      height: currentFloorPlan.height || 600
+                    }
+                  : null
+              }
+              tables={mappedTables}
+              reservations={reservations}
+              loading={loading}
+            />
+          </div>
         </div>
-      </AppShell>
+
+        {/* Right Sidebar - Reservations Panel */}
+        <div
+          style={{
+            width: "360px",
+            display: "flex",
+            flexDirection: "column",
+            background: "white",
+            borderLeft: "1px solid #e2e8f0",
+            boxShadow: "-1px 0 3px rgba(0, 0, 0, 0.05)"
+          }}
+        >
+          <ReservationsPanel
+            reservations={reservations}
+            totalCount={reservations.length}
+            selectedDate={selectedDate}
+            onDateChange={setSelectedDate}
+          />
+        </div>
+      </div>
     </AuthGuard>
   );
 }

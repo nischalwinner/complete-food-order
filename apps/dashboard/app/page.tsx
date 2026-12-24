@@ -1,49 +1,157 @@
 import Link from "next/link";
+import "./landing.css";
 
 export default function LandingPage() {
   return (
-    <main style={{ fontFamily: "Inter, system-ui, -apple-system, Roboto, \"Segoe UI\", Arial", padding: "3rem", maxWidth: 980, margin: "0 auto" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", marginBottom: "2rem" }}>
-        <div>
-          <h1 style={{ margin: 0 }}>Restaurant Platform</h1>
-          <p style={{ margin: 0, color: "#6b7280" }}>All-in-one operations: POS, reservations, kitchen, and restaurant marketing.</p>
-        </div>
-        <nav>
-          <Link href="/dashboard" style={{ marginRight: 12 }}>Dashboard</Link>
-          <Link href="/login" style={{ marginRight: 12 }}>Sign in</Link>
-          <a href="/api/docs" target="_blank" rel="noreferrer">API</a>
-        </nav>
-      </header>
-
-      <section style={{ display: "grid", gridTemplateColumns: "1fr 360px", gap: "2rem", alignItems: "center" }}>
-        <div>
-          <h2 style={{ marginTop: 0 }}>Manage restaurants, staff, orders and reservations.</h2>
-          <p style={{ color: "#374151" }}>Fast onboarding for multi-tenant restaurant operations with role-based access control, tenant isolation, and a modular architecture built with NestJS, Next.js, Prisma, and Expo.</p>
-
-          <div style={{ marginTop: "1.25rem", display: "flex", gap: "0.75rem" }}>
-            <Link href="/dashboard" className="ui-button ui-button-primary">Open dashboard</Link>
-            <a href="/api/docs" className="ui-button ui-button-ghost" target="_blank" rel="noreferrer">View API docs</a>
+    <main className="landing-page">
+      {/* Navigation */}
+      <nav className="landing-nav">
+        <div className="landing-nav-content">
+          <div className="landing-logo">
+            <div className="logo-icon">🍽️</div>
+            <span className="logo-text">RestaurantOS</span>
+          </div>
+          <div className="landing-nav-links">
+            <Link href="/login" className="nav-link">Sign in</Link>
+            <a href="/api/docs" target="_blank" rel="noreferrer" className="nav-link">API Docs</a>
           </div>
         </div>
+      </nav>
 
-        <aside style={{ background: "#f8fafc", borderRadius: 8, padding: "1rem" }}>
-          <h3 style={{ marginTop: 0 }}>Quick links</h3>
-          <ul style={{ paddingLeft: "1rem", margin: 0 }}>
-            <li><Link href="/dashboard">Dashboard (admin)</Link></li>
-            <li><a href="/api/docs" target="_blank" rel="noreferrer">Swagger API</a></li>
-            <li><a href="https://github.com/" target="_blank" rel="noreferrer">Repository</a></li>
-          </ul>
-        </aside>
+      {/* Hero Section */}
+      <section className="hero-section">
+        <div className="hero-content">
+          <h1 className="hero-title">
+            Complete Restaurant<br />Management Platform
+          </h1>
+          <p className="hero-subtitle">
+            Manage restaurants, menus, reservations, staff, and operations from one powerful dashboard. Built for multi-location restaurants with role-based access and real-time coordination.
+          </p>
+          <div className="hero-actions">
+            <Link href="/login" className="ui-button ui-button-primary">Get Started</Link>
+            <a href="/api/docs" target="_blank" rel="noreferrer" className="ui-button ui-button-secondary">Explore API</a>
+          </div>
+        </div>
+        <div className="hero-visual">
+          <div className="feature-preview">
+            <div className="preview-card dashboard-preview">
+              <div className="preview-header">
+                <div className="preview-dot"></div>
+                <div className="preview-dot"></div>
+                <div className="preview-dot"></div>
+              </div>
+              <div className="preview-content">
+                <div className="preview-line short"></div>
+                <div className="preview-line"></div>
+                <div className="preview-line medium"></div>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
-      <section style={{ marginTop: "2.5rem" }}>
-        <h3>Project status</h3>
-        <ul>
-          <li>Core API, auth, and data models implemented.</li>
-          <li>Frontend dashboard skeleton and mobile shell present.</li>
-          <li>Remaining: payments, realtime events, CI/CD, tests, observability.</li>
-        </ul>
+      {/* Features Section */}
+      <section className="features-section">
+        <h2 className="section-title">Powerful Features for Restaurant Operations</h2>
+        <div className="features-grid">
+          <div className="feature-card">
+            <div className="feature-icon">📋</div>
+            <h3>Restaurant Management</h3>
+            <p>Create and manage multiple restaurant locations with their own settings, staff, and menus.</p>
+          </div>
+          <div className="feature-card">
+            <div className="feature-icon">🍽️</div>
+            <h3>Menu Management</h3>
+            <p>Organize menus by categories, items, modifiers, and pricing. Control what&apos;s available across locations.</p>
+          </div>
+          <div className="feature-card">
+            <div className="feature-icon">📅</div>
+            <h3>Reservations</h3>
+            <p>Table management, reservation booking, and real-time availability tracking across all branches.</p>
+          </div>
+          <div className="feature-card">
+            <div className="feature-icon">👥</div>
+            <h3>Staff Management</h3>
+            <p>Invite and manage staff with role-based access control. Assign roles like Manager, Chef, FOH, and Driver.</p>
+          </div>
+          <div className="feature-card">
+            <div className="feature-icon">🏪</div>
+            <h3>POS System</h3>
+            <p>Order management, payment processing, and integrated reporting across all sales channels.</p>
+          </div>
+          <div className="feature-card">
+            <div className="feature-icon">📊</div>
+            <h3>Analytics & Reports</h3>
+            <p>Real-time insights into sales, reservations, staff performance, and kitchen operations.</p>
+          </div>
+        </div>
       </section>
+
+      {/* Tech Stack Section */}
+      <section className="tech-stack-section">
+        <h2 className="section-title">Built with Modern Technology</h2>
+        <p className="section-subtitle">Enterprise-grade stack for reliability and scalability</p>
+        <div className="tech-grid">
+          <div className="tech-item">
+            <span className="tech-name">Backend</span>
+            <span className="tech-detail">NestJS + Node.js</span>
+          </div>
+          <div className="tech-item">
+            <span className="tech-name">Frontend</span>
+            <span className="tech-detail">Next.js + React</span>
+          </div>
+          <div className="tech-item">
+            <span className="tech-name">Mobile</span>
+            <span className="tech-detail">React Native + Expo</span>
+          </div>
+          <div className="tech-item">
+            <span className="tech-name">Database</span>
+            <span className="tech-detail">MySQL + Prisma ORM</span>
+          </div>
+          <div className="tech-item">
+            <span className="tech-name">Auth</span>
+            <span className="tech-detail">JWT + Role-Based Access</span>
+          </div>
+          <div className="tech-item">
+            <span className="tech-name">Deployment</span>
+            <span className="tech-detail">Docker + PM2</span>
+          </div>
+        </div>
+      </section>
+
+      {/* CTA Section */}
+      <section className="cta-section">
+        <div className="cta-content">
+          <h2>Ready to streamline your restaurant operations?</h2>
+          <p>Join restaurants using RestaurantOS to manage their business efficiently.</p>
+          <Link href="/login" className="ui-button ui-button-primary">Sign In to Dashboard</Link>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="landing-footer">
+        <div className="footer-content">
+          <div className="footer-info">
+            <div className="footer-logo">RestaurantOS</div>
+            <p>Complete restaurant management platform for modern operations.</p>
+          </div>
+          <div className="footer-links">
+            <div className="footer-column">
+              <h4>Product</h4>
+              <a href="/api/docs">API Documentation</a>
+              <a href="https://github.com/" target="_blank" rel="noreferrer">Repository</a>
+            </div>
+            <div className="footer-column">
+              <h4>Quick Links</h4>
+              <Link href="/login">Sign In</Link>
+              <Link href="/dashboard">Dashboard</Link>
+            </div>
+          </div>
+        </div>
+        <div className="footer-bottom">
+          <p>&copy; 2026 RestaurantOS. All rights reserved.</p>
+        </div>
+      </footer>
     </main>
   );
 }

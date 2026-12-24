@@ -20,6 +20,18 @@ export class PermissionsGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<{ user: AuthUserContext }>();
     const userPermissions = request.user?.permissions ?? [];
 
+    if (request.user?.globalRole === "SUPER_ADMIN" || request.user?.globalRole === "RESTAURANT_OWNER") {
+      return true;
+    }
+
+    if (request.user?.globalRole === "MANAGER") {
+      return requiredPermissions.every((permission) => permission.startsWith("reservations.") || permission.startsWith("tables.") || permission.startsWith("floor_plans."));
+    }
+
+    if (request.user?.globalRole === "FOH") {
+      return requiredPermissions.every((permission) => permission.endsWith(".read"));
+    }
+
     return requiredPermissions.every((permission) => userPermissions.includes(permission));
   }
 }
