@@ -1,7 +1,7 @@
 import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import * as argon2 from "argon2";
-import { AccountStatus, User, UserRole } from "@prisma/client";
+import { AccountStatus, StaffStatus, User, UserRole } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { LoginDto } from "./dto/login.dto";
 import { RefreshTokenDto } from "./dto/refresh-token.dto";
@@ -93,6 +93,9 @@ export class AuthService {
     if (!user) {
       throw new UnauthorizedException("User no longer exists.");
     }
+    if (user.accountStatus !== AccountStatus.ACTIVE) {
+      throw new UnauthorizedException("Account is not active.");
+    }
 
     await this.prisma.refreshToken.update({
       where: { id: tokenRecord.id },
@@ -107,7 +110,8 @@ export class AuthService {
       where: { id: userId },
       include: {
         staffMemberships: {
-          where: { deletedAt: null, restaurant: { deletedAt: null } },
+          // Invited and suspended members have no access until they are made active.
+          where: { status: StaffStatus.ACTIVE, deletedAt: null, restaurant: { deletedAt: null } },
           select: {
             restaurantId: true,
             branchId: true
@@ -122,6 +126,9 @@ export class AuthService {
 
     if (!user) {
       throw new UnauthorizedException("User not found.");
+    }
+    if (user.accountStatus !== AccountStatus.ACTIVE) {
+      throw new UnauthorizedException("Account is not active.");
     }
 
     return {

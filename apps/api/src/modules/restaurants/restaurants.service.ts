@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, ForbiddenException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
+import { retiredValue } from "../prisma/retired-value";
 import { CreateRestaurantDto } from "./dto/create-restaurant.dto";
 import { UpdateRestaurantDto } from "./dto/update-restaurant.dto";
 import { AuthUserContext } from "../auth/types";
@@ -8,9 +9,17 @@ import { AuthUserContext } from "../auth/types";
 export class RestaurantsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private async releaseDeletedSlug(slug: string): Promise<void> {
+    await this.prisma.restaurant.updateMany({
+      where: { slug, deletedAt: { not: null } },
+      data: { slug: retiredValue(slug) }
+    });
+  }
+
   async create(ctx: AuthUserContext, dto: CreateRestaurantDto) {
     // owners create restaurants for themselves
     const ownerId = ctx.sub;
+    await this.releaseDeletedSlug(dto.slug);
     const restaurant = await this.prisma.restaurant.create({
       data: {
         name: dto.name,
@@ -44,6 +53,7 @@ export class RestaurantsService {
 
   async update(ctx: AuthUserContext, id: string, dto: UpdateRestaurantDto) {
     await this.findById(ctx, id);
+    if (dto.slug) await this.releaseDeletedSlug(dto.slug);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return this.prisma.restaurant.update({ where: { id }, data: { ...dto } as any });
   }

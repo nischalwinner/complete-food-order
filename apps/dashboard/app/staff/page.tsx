@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { AppShell } from "../components/app-shell";
 import { AuthGuard } from "../components/auth-guard";
-import { apiFetch } from "../lib/api";
+import { apiFetch, getAccessToken, getRoleFromToken } from "../lib/api";
 
 type StaffMember = {
   id: string;
@@ -28,6 +28,8 @@ export default function StaffPage(): JSX.Element {
   const [selectedRestaurantId, setSelectedRestaurantId] = useState<string | null>(null);
   const [form, setForm] = useState<StaffForm>({ restaurantId: "", branchId: "", userId: "", role: "MANAGER" });
   const [submitting, setSubmitting] = useState(false);
+  const [canManage, setCanManage] = useState(false);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   async function loadStaff(): Promise<void> {
     setLoading(true);
@@ -48,8 +50,23 @@ export default function StaffPage(): JSX.Element {
       setSelectedRestaurantId(storedRestaurantId);
       setForm((current) => ({ ...current, restaurantId: storedRestaurantId }));
     }
+    const role = getRoleFromToken(getAccessToken());
+    setCanManage(role === "SUPER_ADMIN" || role === "RESTAURANT_OWNER");
     void loadStaff();
   }, []);
+
+  async function changeStatus(id: string, status: "ACTIVE" | "SUSPENDED"): Promise<void> {
+    setUpdatingId(id);
+    setError(null);
+    try {
+      await apiFetch<StaffMember>(`/staff/${id}`, { method: "PUT", body: JSON.stringify({ status }) });
+      await loadStaff();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to update staff status");
+    } finally {
+      setUpdatingId(null);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -112,6 +129,17 @@ export default function StaffPage(): JSX.Element {
               <strong>{member.role}</strong> — user {member.userId}
               <div style={{ color: "#64748b" }}>Restaurant: {member.restaurantId}</div>
               <div style={{ color: "#64748b" }}>Branch: {member.branchId ?? "Unassigned"}</div>
+              <div style={{ color: "#64748b" }}>Status: {member.status ?? "Unknown"}</div>
+              {canManage ? (
+                <button
+                  type="button"
+                  disabled={updatingId === member.id}
+                  onClick={() => void changeStatus(member.id, member.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE")}
+                  style={{ marginTop: "0.5rem", padding: "0.4rem 0.8rem", cursor: "pointer" }}
+                >
+                  {member.status === "ACTIVE" ? "Suspend" : "Activate"}
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>

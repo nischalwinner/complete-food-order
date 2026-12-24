@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, ForbiddenException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
+import { retiredValue } from "../prisma/retired-value";
 import { CreateBranchDto } from "./dto/create-branch.dto";
 import { UpdateBranchDto } from "./dto/update-branch.dto";
 import { AuthUserContext } from "../auth/types";
@@ -8,11 +9,19 @@ import { AuthUserContext } from "../auth/types";
 export class BranchesService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private async releaseDeletedCode(restaurantId: string, code: string): Promise<void> {
+    await this.prisma.branch.updateMany({
+      where: { restaurantId, code, deletedAt: { not: null } },
+      data: { code: retiredValue(code) }
+    });
+  }
+
   async create(ctx: AuthUserContext, restaurantId: string, dto: CreateBranchDto) {
     // only allow if ctx has access to restaurant or super admin
     if (ctx.globalRole !== "SUPER_ADMIN" && !ctx.restaurantIds.includes(restaurantId)) {
       throw new ForbiddenException("Access denied to restaurant");
     }
+    await this.releaseDeletedCode(restaurantId, dto.code);
     const branch = await this.prisma.branch.create({
       data: {
         restaurantId,
@@ -40,7 +49,8 @@ export class BranchesService {
   }
 
   async update(ctx: AuthUserContext, id: string, dto: UpdateBranchDto) {
-    await this.findById(ctx, id);
+    const branch = await this.findById(ctx, id);
+    if (dto.code) await this.releaseDeletedCode(branch.restaurantId, dto.code);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return this.prisma.branch.update({ where: { id }, data: { ...dto } as any });
   }

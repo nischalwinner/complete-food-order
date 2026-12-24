@@ -1,5 +1,5 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsOptional, IsString, IsUUID } from "class-validator";
+import { IsEnum, IsObject, IsOptional, IsString, IsUUID } from "class-validator";
 import { UserRole } from "@prisma/client";
 
 export class InviteStaffDto {
@@ -8,6 +8,7 @@ export class InviteStaffDto {
   userId!: string;
 
   @ApiProperty({ enum: UserRole })
+  @IsEnum(UserRole)
   role!: UserRole;
 
   @ApiProperty({ required: false })
@@ -17,5 +18,6 @@ export class InviteStaffDto {
 
   @ApiProperty({ required: false })
   @IsOptional()
+  @IsObject()
   permissions?: Record<string, unknown>;
 }

@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
+import { retiredValue } from "../prisma/retired-value";
 import { AuthUserContext } from "../auth/types";
 import { CreateMenuCategoryDto } from "./dto/create-menu-category.dto";
 import { UpdateMenuCategoryDto } from "./dto/update-menu-category.dto";
@@ -39,16 +40,39 @@ export class MenuService {
       .replace(/^-+|-+$/g, "");
   }
 
+  private async releaseDeletedCategorySlug(restaurantId: string, slug: string): Promise<void> {
+    await this.prisma.menuCategory.updateMany({
+      where: { restaurantId, slug, deletedAt: { not: null } },
+      data: { slug: retiredValue(slug) }
+    });
+  }
+
+  private async releaseDeletedItemSlug(restaurantId: string, slug: string): Promise<void> {
+    await this.prisma.menuItem.updateMany({
+      where: { restaurantId, slug, deletedAt: { not: null } },
+      data: { slug: retiredValue(slug) }
+    });
+  }
+
+  private async releaseDeletedModifierSlug(restaurantId: string, slug: string): Promise<void> {
+    await this.prisma.menuModifier.updateMany({
+      where: { restaurantId, slug, deletedAt: { not: null } },
+      data: { slug: retiredValue(slug) }
+    });
+  }
+
   async createCategory(ctx: AuthUserContext, restaurantId: string, dto: CreateMenuCategoryDto) {
     await this.ensureRestaurantAccess(ctx, restaurantId);
     await this.ensureBranchBelongsToRestaurant(restaurantId, dto.branchId);
 
+    const slug = dto.slug ?? this.slugify(dto.name);
+    await this.releaseDeletedCategorySlug(restaurantId, slug);
     return this.prisma.menuCategory.create({
       data: {
         restaurantId,
         branchId: dto.branchId ?? null,
         name: dto.name,
-        slug: dto.slug ?? this.slugify(dto.name),
+        slug,
         description: dto.description ?? null,
         sortOrder: dto.sortOrder ?? 0,
         isActive: dto.isActive ?? true
@@ -79,6 +103,7 @@ export class MenuService {
     if (dto.branchId) {
       await this.ensureBranchBelongsToRestaurant(restaurantId, dto.branchId);
     }
+    if (dto.slug) await this.releaseDeletedCategorySlug(restaurantId, dto.slug);
     return this.prisma.menuCategory.update({
       where: { id },
       data: {
@@ -107,13 +132,15 @@ export class MenuService {
       throw new NotFoundException("Menu category not found");
     }
 
+    const slug = dto.slug ?? this.slugify(dto.name);
+    await this.releaseDeletedItemSlug(restaurantId, slug);
     const item = await this.prisma.menuItem.create({
       data: {
         restaurantId,
         branchId: dto.branchId ?? null,
         categoryId: dto.categoryId,
         name: dto.name,
-        slug: dto.slug ?? this.slugify(dto.name),
+        slug,
         description: dto.description ?? null,
         price: dto.price,
         cost: dto.cost ?? null,
@@ -168,6 +195,7 @@ export class MenuService {
       }
     }
 
+    if (dto.slug) await this.releaseDeletedItemSlug(restaurantId, dto.slug);
     await this.prisma.menuItem.update({
       where: { id },
       data: {
@@ -209,12 +237,14 @@ export class MenuService {
     await this.ensureRestaurantAccess(ctx, restaurantId);
     await this.ensureBranchBelongsToRestaurant(restaurantId, dto.branchId);
 
+    const slug = dto.slug ?? this.slugify(dto.name);
+    await this.releaseDeletedModifierSlug(restaurantId, slug);
     return this.prisma.menuModifier.create({
       data: {
         restaurantId,
         branchId: dto.branchId ?? null,
         name: dto.name,
-        slug: dto.slug ?? this.slugify(dto.name),
+        slug,
         description: dto.description ?? null,
         price: dto.price ?? 0,
         isRequired: dto.isRequired ?? false,
@@ -249,6 +279,7 @@ export class MenuService {
     if (dto.branchId) {
       await this.ensureBranchBelongsToRestaurant(restaurantId, dto.branchId);
     }
+    if (dto.slug) await this.releaseDeletedModifierSlug(restaurantId, dto.slug);
     return this.prisma.menuModifier.update({
       where: { id },
       data: {

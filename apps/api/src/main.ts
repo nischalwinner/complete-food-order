@@ -2,6 +2,7 @@ import { ValidationPipe, VersioningType } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { AppModule } from "./app.module";
+import { UniqueConflictFilter } from "./modules/prisma/unique-conflict.filter";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
@@ -21,6 +22,8 @@ async function bootstrap(): Promise<void> {
       forbidNonWhitelisted: true
     })
   );
+
+  app.useGlobalFilters(new UniqueConflictFilter(app.getHttpAdapter()));
 
   const swaggerConfig = new DocumentBuilder()
     .setTitle("Restaurant Platform API")

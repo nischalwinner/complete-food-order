@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, ForbiddenException } from "@nestjs/common";
 import { TableStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { retiredValue } from "../prisma/retired-value";
 import { CreateTableDto } from "./dto/create-table.dto";
 import { UpdateTableDto } from "./dto/update-table.dto";
 import { AuthUserContext } from "../auth/types";
@@ -26,6 +27,13 @@ export class TablesService {
     }
   }
 
+  private async releaseDeletedNumber(restaurantId: string, tableNumber: string): Promise<void> {
+    await this.prisma.restaurantTable.updateMany({
+      where: { restaurantId, tableNumber, deletedAt: { not: null } },
+      data: { tableNumber: retiredValue(tableNumber) }
+    });
+  }
+
   async create(ctx: AuthUserContext, dto: CreateTableDto) {
     // Verify access to restaurant
     const restaurant = await this.prisma.restaurant.findFirst({
@@ -39,6 +47,8 @@ export class TablesService {
     }
 
     await this.ensurePlacementBelongsToRestaurant(dto.restaurantId, dto.branchId, dto.floorPlanId);
+
+    await this.releaseDeletedNumber(dto.restaurantId, dto.tableNumber);
 
     return this.prisma.restaurantTable.create({
       data: {
@@ -95,6 +105,8 @@ export class TablesService {
   async update(ctx: AuthUserContext, id: string, dto: UpdateTableDto) {
     const table = await this.findById(ctx, id);
     await this.ensurePlacementBelongsToRestaurant(table.restaurantId, dto.branchId, dto.floorPlanId);
+
+    if (dto.tableNumber) await this.releaseDeletedNumber(table.restaurantId, dto.tableNumber);
 
     const data = {
       tableNumber: dto.tableNumber ?? table.tableNumber,
