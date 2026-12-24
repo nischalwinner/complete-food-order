@@ -12,6 +12,7 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev --name init",
     "prisma:seed": "prisma db seed",
+    "menu:taco-paco": "ts-node prisma/menus/taco-paco.ts",
     "check-db": "node check-db.js"
   },
 

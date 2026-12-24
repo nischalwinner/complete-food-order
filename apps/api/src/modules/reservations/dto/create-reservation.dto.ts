@@ -1,4 +1,4 @@
-import { IsDateString, IsEnum, IsInt, IsOptional, IsString, Min } from "class-validator";
+import { IsDateString, IsEmail, IsEnum, IsInt, IsOptional, IsString, Min } from "class-validator";
 import { ReservationStatus } from "@prisma/client";
 
 export class CreateReservationDto {
@@ -13,7 +13,7 @@ export class CreateReservationDto {
   customerName: string;
 
   @IsOptional()
-  @IsString()
+  @IsEmail()
   customerEmail?: string;
 
   @IsOptional()

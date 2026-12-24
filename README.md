@@ -36,6 +36,15 @@ pnpm --filter @restaurant-platform/dashboard dev
 pnpm --filter @restaurant-platform/mobile dev
 ```
 
+## Load a restaurant's menu
+
+```bash
+# Replaces the menu of the restaurant with this slug by the Taco Paco menu
+pnpm --filter @restaurant-platform/database menu:taco-paco demo-restaurant
+```
+
+The staff workspace is at `/dashboard`. Guests order at `/r/<slug>` and book at `/r/<slug>/book`.
+
 ## Quality checks
 
 ```bash
@@ -47,7 +56,8 @@ pnpm build
 
 ## Notes / Remaining large tasks
 
-- Payments: Stripe + terminal integration (planned Stage 7).
+- Payments: cash and card-machine payments are recorded by staff; online card payments need the `STRIPE_*` values in `.env`. Direct card-terminal integration is not built.
+- Emails need the `SMTP_*` values in `.env`. Until then they are saved but not delivered.
 - Realtime: WebSocket event contracts and server (planned Stage 6).
 - CI/CD: production containerization, cloud pipelines, and test gates.
 - Tests: add unit, integration, and e2e tests and wire into CI.

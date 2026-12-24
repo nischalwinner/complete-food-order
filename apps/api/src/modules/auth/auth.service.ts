@@ -1,12 +1,13 @@
 import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
+import { randomUUID } from "node:crypto";
 import * as argon2 from "argon2";
 import { AccountStatus, StaffStatus, User, UserRole } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { LoginDto } from "./dto/login.dto";
 import { RefreshTokenDto } from "./dto/refresh-token.dto";
 import { RegisterDto } from "./dto/register.dto";
-import { AuthTokenPayload, AuthTokens, AuthUserContext } from "./types";
+import { AuthTokenPayload, AuthTokens, AuthUserContext, RefreshTokenPayload } from "./types";
 
 const getRequiredEnv = (name: string): string => {
   const value = process.env[name];
@@ -63,12 +64,18 @@ export class AuthService {
   }
 
   async refresh(dto: RefreshTokenDto): Promise<AuthTokens> {
-    const payload = await this.jwtService.verifyAsync<AuthTokenPayload>(dto.refreshToken, {
-      secret: getRequiredEnv("JWT_REFRESH_SECRET")
-    });
+    const payload = await this.jwtService
+      .verifyAsync<RefreshTokenPayload>(dto.refreshToken, {
+        secret: getRequiredEnv("JWT_REFRESH_SECRET")
+      })
+      .catch(() => {
+        throw new UnauthorizedException("Refresh token is invalid or expired.");
+      });
 
     const tokenRecord = await this.prisma.refreshToken.findFirst({
       where: {
+        // Each device has its own token, so signing in elsewhere does not sign this one out.
+        ...(payload.jti ? { id: payload.jti } : {}),
         userId: payload.sub,
         revokedAt: null,
         expiresAt: {
@@ -97,10 +104,13 @@ export class AuthService {
       throw new UnauthorizedException("Account is not active.");
     }
 
-    await this.prisma.refreshToken.update({
-      where: { id: tokenRecord.id },
+    const claimed = await this.prisma.refreshToken.updateMany({
+      where: { id: tokenRecord.id, revokedAt: null },
       data: { revokedAt: new Date() }
     });
+    if (claimed.count === 0) {
+      throw new UnauthorizedException("Refresh token was already used.");
+    }
 
     return this.issueTokens(user);
   }
@@ -134,6 +144,7 @@ export class AuthService {
     return {
       sub: user.id,
       email: user.email,
+      name: `${user.firstName} ${user.lastName}`.trim(),
       globalRole: user.globalRole,
       // Owners have access to their restaurants even without a staff membership.
       restaurantIds: Array.from(
@@ -160,13 +171,16 @@ export class AuthService {
       expiresIn: process.env.JWT_ACCESS_TTL ?? "900s"
     });
 
+    const tokenId = randomUUID();
     const refreshToken = await this.jwtService.signAsync(payload, {
+      jwtid: tokenId,
       secret: getRequiredEnv("JWT_REFRESH_SECRET"),
       expiresIn: process.env.JWT_REFRESH_TTL ?? "7d"
     });
 
     await this.prisma.refreshToken.create({
       data: {
+        id: tokenId,
         userId: user.id,
         tokenHash: await argon2.hash(refreshToken),
         expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)

@@ -43,6 +43,7 @@ enum TableStatus {
 enum ReservationStatus {
   PENDING
   CONFIRMED
+  SEATED
   CANCELLED
   COMPLETED
   NO_SHOW
@@ -91,6 +92,7 @@ model Restaurant {
   menuModifiers  MenuModifier[]
   orders         Order[]
   emails         EmailMessage[]
+  waitlist       WaitlistEntry[]
 
   phone                 String?
   email                 String?
@@ -106,6 +108,11 @@ model Restaurant {
   maxPartySize          Int     @default(8)
   /// Seven entries, Sunday first: { closed, open: "HH:mm", close: "HH:mm" }. Null means always open.
   openingHours          Json?
+  /// Extra charged on Sundays and listed dates, in hundredths of a percent (1000 = 10%).
+  surchargeRate         Int     @default(0)
+  surchargeSundays      Boolean @default(false)
+  /// Local dates such as public holidays: ["2026-12-25"].
+  surchargeDates        Json?
 
   @@index([ownerId])
   @@index([slug])
@@ -199,6 +206,7 @@ model Reservation {
   durationMinutes Int               @default(90)
   status          ReservationStatus @default(PENDING)
   notes           String?
+  seatedAt        DateTime?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
   deletedAt       DateTime?
@@ -233,29 +241,30 @@ model MenuCategory {
 }
 
 model MenuItem {
-  id           String             @id @default(uuid())
-  restaurantId String
-  branchId     String?
-  categoryId   String
-  name         String
-  slug         String
-  description  String?
-  price        Float
-  cost         Float?
-  sku          String?
-  imageUrl     String?
-  isActive     Boolean            @default(true)
-  isFeatured   Boolean            @default(false)
-  sortOrder    Int                @default(0)
-  allergens    Json?
-  tags         Json?
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
-  deletedAt    DateTime?
-  restaurant   Restaurant         @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  branch       Branch?            @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  category     MenuCategory       @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  modifiers    MenuItemModifier[]
+  id              String             @id @default(uuid())
+  restaurantId    String
+  branchId        String?
+  categoryId      String
+  name            String
+  slug            String
+  description     String?           @db.Text
+  price           Float
+  cost            Float?
+  sku             String?
+  imageUrl        String?
+  isActive        Boolean            @default(true)
+  availableOnline Boolean            @default(true)
+  isFeatured      Boolean            @default(false)
+  sortOrder       Int                @default(0)
+  allergens       Json?
+  tags            Json?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  deletedAt       DateTime?
+  restaurant      Restaurant         @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  branch          Branch?            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  category        MenuCategory       @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  modifiers       MenuItemModifier[]
 
   @@unique([restaurantId, slug])
   @@index([restaurantId, isActive])
@@ -409,6 +418,10 @@ model Order {
   notes           String?          @db.Text
   currency        String
   subtotal        Int
+  discount        Int              @default(0)
+  discountReason  String?
+  surchargeRate   Int              @default(0)
+  surcharge       Int              @default(0)
   deliveryFee     Int              @default(0)
   total           Int
   amountPaid      Int              @default(0)
@@ -449,6 +462,8 @@ model Payment {
   method          PaymentMethod
   state           PaymentState
   amount          Int
+  /// Paid on top of the order amount.
+  tip             Int           @default(0)
   tendered        Int?
   reference       String?
   stripeSessionId String?       @unique
@@ -477,4 +492,28 @@ model EmailMessage {
   restaurant   Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@index([restaurantId, createdAt])
+}
+
+enum WaitlistStatus {
+  WAITING
+  NOTIFIED
+  SEATED
+  LEFT
+}
+
+model WaitlistEntry {
+  id            String         @id @default(uuid())
+  restaurantId  String
+  customerName  String
+  customerPhone String?
+  customerEmail String?
+  partySize     Int
+  quotedMinutes Int            @default(15)
+  notes         String?
+  status        WaitlistStatus @default(WAITING)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  restaurant    Restaurant     @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, status, createdAt])
 }

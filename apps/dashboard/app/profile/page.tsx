@@ -1,1 +1,5 @@
-export { default } from "./modern-page";
+import { redirect } from "next/navigation";
+
+export default function Page(): never {
+  redirect("/dashboard?view=home");
+}

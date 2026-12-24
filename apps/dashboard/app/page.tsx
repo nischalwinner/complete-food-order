@@ -1,157 +1,78 @@
 import Link from "next/link";
 import "./landing.css";
 
-export default function LandingPage() {
+const FEATURES = [
+  { title: "Bookings that find their own table", text: "Guests pick a free time online. You drag a booking to another table or time, and double bookings are blocked." },
+  { title: "Online orders with no middleman", text: "Your menu gets its own ordering page. Orders ring through to the same screen as the ones your staff take." },
+  { title: "Cash, card and split bills", text: "Work out change, add a tip or split the bill. Guests can also pay on their phone with a link." },
+  { title: "One menu everywhere", text: "Change a price or mark a dish sold out once. The till and your ordering page both follow." },
+  { title: "Emails that send themselves", text: "Confirmations, order updates and receipts go out for you. Write to your guests from the same place." },
+  { title: "The right screen for each person", text: "The kitchen sees what to cook. The floor sees tables and orders. You see the takings." }
+];
+
+const FLOOR = [
+  { n: "1", x: 6, y: 10, look: "free", note: "2 seats" },
+  { n: "2", x: 29, y: 10, look: "used", note: "42 min" },
+  { n: "3", x: 52, y: 10, look: "used", note: "18 min" },
+  { n: "4", x: 75, y: 10, look: "soon", note: "19:00" },
+  { n: "5", x: 6, y: 56, look: "used", note: "1h 5m", wide: true },
+  { n: "6", x: 43, y: 56, look: "free", note: "4 seats" },
+  { n: "7", x: 70, y: 56, look: "soon", note: "19:30" }
+];
+
+const DAY = [
+  { name: "Table 2", bars: [{ from: 6, size: 30, text: "Priya, 2", look: "seated" }, { from: 52, size: 28, text: "Tom, 2", look: "booked" }] },
+  { name: "Table 4", bars: [{ from: 26, size: 34, text: "Lena, 4", look: "booked" }] },
+  { name: "Table 5", bars: [{ from: 0, size: 38, text: "Birthday, 6", look: "seated" }, { from: 60, size: 34, text: "Sam, 5", look: "ask" }] }
+];
+
+export default function LandingPage(): JSX.Element {
   return (
-    <main className="landing-page">
-      {/* Navigation */}
-      <nav className="landing-nav">
-        <div className="landing-nav-content">
-          <div className="landing-logo">
-            <div className="logo-icon">🍽️</div>
-            <span className="logo-text">RestaurantOS</span>
-          </div>
-          <div className="landing-nav-links">
-            <Link href="/login" className="nav-link">Sign in</Link>
-            <a href="/api/docs" target="_blank" rel="noreferrer" className="nav-link">API Docs</a>
-          </div>
-        </div>
-      </nav>
+    <main className="l-page">
+      <header className="l-nav l-width">
+        <Link href="/" className="l-brand">RestaurantOS</Link>
+        <nav aria-label="Main"><a href="#service">How it works</a><a href="#features">Features</a><Link href="/login" className="l-btn l-btn-small">Sign in</Link></nav>
+      </header>
 
-      {/* Hero Section */}
-      <section className="hero-section">
-        <div className="hero-content">
-          <h1 className="hero-title">
-            Complete Restaurant<br />Management Platform
-          </h1>
-          <p className="hero-subtitle">
-            Manage restaurants, menus, reservations, staff, and operations from one powerful dashboard. Built for multi-location restaurants with role-based access and real-time coordination.
-          </p>
-          <div className="hero-actions">
-            <Link href="/login" className="ui-button ui-button-primary">Get Started</Link>
-            <a href="/api/docs" target="_blank" rel="noreferrer" className="ui-button ui-button-secondary">Explore API</a>
-          </div>
+      <section className="l-hero">
+        <div className="l-width">
+          <h1>Run tonight&apos;s service from one screen</h1>
+          <p>Bookings, tables, orders and payments, built for a touch screen in a busy restaurant.</p>
+          <Link href="/login" className="l-btn">Open your restaurant</Link>
         </div>
-        <div className="hero-visual">
-          <div className="feature-preview">
-            <div className="preview-card dashboard-preview">
-              <div className="preview-header">
-                <div className="preview-dot"></div>
-                <div className="preview-dot"></div>
-                <div className="preview-dot"></div>
-              </div>
-              <div className="preview-content">
-                <div className="preview-line short"></div>
-                <div className="preview-line"></div>
-                <div className="preview-line medium"></div>
-              </div>
-            </div>
+        <div className="l-width l-stage" role="img" aria-label="The table map beside an open order for table 5">
+          <div className="l-floor">
+            {FLOOR.map((table) => <div key={table.n} className={`l-table l-${table.look} ${table.wide ? "l-table-wide" : ""}`} style={{ left: `${table.x}%`, top: `${table.y}%` }}><strong>{table.n}</strong><span>{table.note}</span></div>)}
+          </div>
+          <div className="l-ticket">
+            <div className="l-ticket-head"><strong>Table 5</strong><span>6 guests</span></div>
+            <ul><li><b>3</b>Beef tacos<span>$57</span></li><li><b>1</b>Nachos, add chicken<span>$24</span></li><li><b>2</b>Corn ribs<span>$26</span></li></ul>
+            <div className="l-ticket-total"><span>Total</span><strong>$107</strong></div>
+            <div className="l-ticket-pay"><span>Cash</span><span>Card</span></div>
           </div>
         </div>
       </section>
 
-      {/* Features Section */}
-      <section className="features-section">
-        <h2 className="section-title">Powerful Features for Restaurant Operations</h2>
-        <div className="features-grid">
-          <div className="feature-card">
-            <div className="feature-icon">📋</div>
-            <h3>Restaurant Management</h3>
-            <p>Create and manage multiple restaurant locations with their own settings, staff, and menus.</p>
-          </div>
-          <div className="feature-card">
-            <div className="feature-icon">🍽️</div>
-            <h3>Menu Management</h3>
-            <p>Organize menus by categories, items, modifiers, and pricing. Control what&apos;s available across locations.</p>
-          </div>
-          <div className="feature-card">
-            <div className="feature-icon">📅</div>
-            <h3>Reservations</h3>
-            <p>Table management, reservation booking, and real-time availability tracking across all branches.</p>
-          </div>
-          <div className="feature-card">
-            <div className="feature-icon">👥</div>
-            <h3>Staff Management</h3>
-            <p>Invite and manage staff with role-based access control. Assign roles like Manager, Chef, FOH, and Driver.</p>
-          </div>
-          <div className="feature-card">
-            <div className="feature-icon">🏪</div>
-            <h3>POS System</h3>
-            <p>Order management, payment processing, and integrated reporting across all sales channels.</p>
-          </div>
-          <div className="feature-card">
-            <div className="feature-icon">📊</div>
-            <h3>Analytics & Reports</h3>
-            <p>Real-time insights into sales, reservations, staff performance, and kitchen operations.</p>
-          </div>
+      <section id="service" className="l-width l-service">
+        <div>
+          <h2>See the whole evening before it starts</h2>
+          <p>Every table and every booking sits on one timeline. Walk-ins and the waitlist go on it too, so whoever is at the door knows what&apos;s free and when.</p>
+        </div>
+        <div className="l-day" role="img" aria-label="A timeline of bookings for three tables between 5 and 9 in the evening">
+          <div className="l-day-hours"><span>17:00</span><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span></div>
+          {DAY.map((row) => <div key={row.name} className="l-day-row"><span>{row.name}</span><div>{row.bars.map((bar) => <b key={bar.text} className={`l-${bar.look}`} style={{ left: `${bar.from}%`, width: `${bar.size}%` }}>{bar.text}</b>)}</div></div>)}
         </div>
       </section>
 
-      {/* Tech Stack Section */}
-      <section className="tech-stack-section">
-        <h2 className="section-title">Built with Modern Technology</h2>
-        <p className="section-subtitle">Enterprise-grade stack for reliability and scalability</p>
-        <div className="tech-grid">
-          <div className="tech-item">
-            <span className="tech-name">Backend</span>
-            <span className="tech-detail">NestJS + Node.js</span>
-          </div>
-          <div className="tech-item">
-            <span className="tech-name">Frontend</span>
-            <span className="tech-detail">Next.js + React</span>
-          </div>
-          <div className="tech-item">
-            <span className="tech-name">Mobile</span>
-            <span className="tech-detail">React Native + Expo</span>
-          </div>
-          <div className="tech-item">
-            <span className="tech-name">Database</span>
-            <span className="tech-detail">MySQL + Prisma ORM</span>
-          </div>
-          <div className="tech-item">
-            <span className="tech-name">Auth</span>
-            <span className="tech-detail">JWT + Role-Based Access</span>
-          </div>
-          <div className="tech-item">
-            <span className="tech-name">Deployment</span>
-            <span className="tech-detail">Docker + PM2</span>
-          </div>
+      <section id="features" className="l-features">
+        <div className="l-width">
+          <h2>From the first booking to the last bill</h2>
+          <dl>{FEATURES.map((feature) => <div key={feature.title}><dt>{feature.title}</dt><dd>{feature.text}</dd></div>)}</dl>
         </div>
       </section>
 
-      {/* CTA Section */}
-      <section className="cta-section">
-        <div className="cta-content">
-          <h2>Ready to streamline your restaurant operations?</h2>
-          <p>Join restaurants using RestaurantOS to manage their business efficiently.</p>
-          <Link href="/login" className="ui-button ui-button-primary">Sign In to Dashboard</Link>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="landing-footer">
-        <div className="footer-content">
-          <div className="footer-info">
-            <div className="footer-logo">RestaurantOS</div>
-            <p>Complete restaurant management platform for modern operations.</p>
-          </div>
-          <div className="footer-links">
-            <div className="footer-column">
-              <h4>Product</h4>
-              <a href="/api/docs">API Documentation</a>
-              <a href="https://github.com/" target="_blank" rel="noreferrer">Repository</a>
-            </div>
-            <div className="footer-column">
-              <h4>Quick Links</h4>
-              <Link href="/login">Sign In</Link>
-              <Link href="/dashboard">Dashboard</Link>
-            </div>
-          </div>
-        </div>
-        <div className="footer-bottom">
-          <p>&copy; 2026 RestaurantOS. All rights reserved.</p>
-        </div>
-      </footer>
+      <section className="l-end"><div className="l-width"><h2>Ready when the doors open</h2><Link href="/login" className="l-btn l-btn-light">Open your restaurant</Link></div></section>
+      <footer className="l-foot l-width"><span>RestaurantOS</span><Link href="/login">Sign in</Link></footer>
     </main>
   );
 }

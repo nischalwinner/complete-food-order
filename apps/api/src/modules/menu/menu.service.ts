@@ -148,6 +148,7 @@ export class MenuService {
         imageUrl: dto.imageUrl ?? null,
         isActive: dto.isActive ?? true,
         isFeatured: dto.isFeatured ?? false,
+        availableOnline: dto.availableOnline ?? true,
         sortOrder: dto.sortOrder ?? 0,
         allergens: dto.allergens ?? [],
         tags: dto.tags ?? []
@@ -209,6 +210,7 @@ export class MenuService {
         ...(dto.sku !== undefined ? { sku: dto.sku ?? null } : {}),
         ...(dto.imageUrl !== undefined ? { imageUrl: dto.imageUrl ?? null } : {}),
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
+        ...(dto.availableOnline !== undefined ? { availableOnline: dto.availableOnline } : {}),
         ...(dto.isFeatured !== undefined ? { isFeatured: dto.isFeatured } : {}),
         ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
         ...(dto.allergens !== undefined ? { allergens: dto.allergens } : {}),

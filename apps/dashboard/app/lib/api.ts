@@ -1,5 +1,8 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000/api/v1";
 
+/** Fired when the session has ended and the person must sign in again. */
+export const SIGNED_OUT_EVENT = "signed-out";
+
 type JwtPayload = {
   sub?: string;
   email?: string;
@@ -49,77 +52,83 @@ export function getRoleFromToken(token?: string | null): string | null {
 }
 
 export function getRoleLandingPath(role?: string | null): string {
-  switch (role) {
-    case "SUPER_ADMIN":
-    case "RESTAURANT_OWNER":
-      return "/restaurants";
-    case "MANAGER":
-    case "FOH":
-    case "KITCHEN":
-    case "DRIVER":
-      return "/staff";
-    case "CUSTOMER":
-      return "/menu";
-    default:
-      return "/login";
-  }
+  if (!role) return "/login";
+  return role === "CUSTOMER" ? "/" : "/dashboard";
 }
 
-async function attemptRefresh(): Promise<boolean> {
+type RefreshResult = "refreshed" | "rejected" | "unreachable";
+
+let refreshing: Promise<RefreshResult> | null = null;
+
+/** Several requests can expire together. Refresh tokens work once, so they all share one refresh. */
+function refreshSession(): Promise<RefreshResult> {
+  refreshing ??= requestRefresh().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+async function requestRefresh(): Promise<RefreshResult> {
   const refreshToken = getRefreshToken();
-  if (!refreshToken) return false;
-  try {
+  if (!refreshToken) return "rejected";
+  try {
     const res = await fetch(`${API_BASE}/auth/refresh`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken })
     });
-    if (!res.ok) return false;
-    const data = await res.json();
-    if (data?.accessToken && data?.refreshToken) {
+    if (res.ok) {
+      const data = (await res.json()) as { accessToken: string; refreshToken: string };
       setAuthTokens(data.accessToken, data.refreshToken);
-      return true;
+      return "refreshed";
     }
-    return false;
+    if (res.status !== 401) return "unreachable";
+    // Another tab may have refreshed a moment ago.
+    return getRefreshToken() !== refreshToken ? "refreshed" : "rejected";
   } catch {
-    return false;
+    return "unreachable";
   }
+}
+
+function errorMessage(payload: unknown, status: number): string {
+  const message = (payload as { message?: string | string[] } | null)?.message;
+  if (Array.isArray(message)) return message.join(" ");
+  return message ?? `Something went wrong (${status}). Please try again.`;
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const accessToken = getAccessToken();
-  const headers = new Headers(init.headers ?? {});
-
-  if (!headers.has("Content-Type") && init.body && typeof init.body === "string") {
-    headers.set("Content-Type", "application/json");
-  }
-
-  if (accessToken) {
-    headers.set("Authorization", `Bearer ${accessToken}`);
-  }
-  async function doFetch(): Promise<Response> {
-    return fetch(`${API_BASE}${path}`, {
-      ...init,
-      headers
-    });
-  }
-  let response = await doFetch();
-  if (response.status === 401) {
-    const refreshed = await attemptRefresh();
-    if (refreshed) {
-      // update header with new token and retry once
-      const newToken = getAccessToken();
-      if (newToken) headers.set("Authorization", `Bearer ${newToken}`);
-      response = await doFetch();
+  async function request(): Promise<Response> {
+    const headers = new Headers(init.headers);
+    if (typeof init.body === "string" && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+    const accessToken = getAccessToken();
+    if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+    try {
+      return await fetch(`${API_BASE}${path}`, { ...init, headers });
+    } catch {
+      throw new Error("Can't reach the server. Check the connection and try again.");
     }
   }
-  const raw = await response.text();
-  const payload = raw ? JSON.parse(raw) : null;
-  if (!response.ok) {
-    // if unauthorized after refresh attempt, clear tokens
-    if (response.status === 401) clearAuthTokens();
-    throw new Error(payload?.message ?? `Request failed with status ${response.status}`);
+
+  let response = await request();
+  if (response.status === 401 && getRefreshToken()) {
+    const result = await refreshSession();
+    if (result === "refreshed") response = await request();
+    if (result === "rejected") {
+      clearAuthTokens();
+      window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+    }
   }
-  return payload as T;
+  const raw = await response.text();
+  let payload: unknown = null;
+  try {
+    payload = raw ? JSON.parse(raw) : null;
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) throw new Error(errorMessage(payload, response.status));
+  return payload as T;
 }
 
+export function send<T>(method: "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
+  return apiFetch<T>(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+}

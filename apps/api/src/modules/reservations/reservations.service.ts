@@ -1,13 +1,26 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma, ReservationStatus, TableStatus } from "@prisma/client";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { Prisma, Reservation, ReservationStatus, TableStatus } from "@prisma/client";
+import { releaseTable } from "../common/tables";
+import { EmailsService } from "../emails/emails.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuthUserContext } from "../auth/types";
 import { CreateFloorPlanDto } from "./dto/create-floor-plan.dto";
 import { CreateReservationDto } from "./dto/create-reservation.dto";
 import { CreateTableDto } from "./dto/create-table.dto";
 import { UpdateReservationDto } from "./dto/update-reservation.dto";
+import { bookingAlertEmail, guestBookingEmail } from "./reservation-emails";
 
-const ACTIVE_STATUSES: ReservationStatus[] = [ReservationStatus.PENDING, ReservationStatus.CONFIRMED];
+const ACTIVE_STATUSES: ReservationStatus[] = [
+  ReservationStatus.PENDING,
+  ReservationStatus.CONFIRMED,
+  ReservationStatus.SEATED
+];
+
+type NewReservation = Prisma.ReservationUncheckedCreateInput & {
+  reservationDate: Date;
+  durationMinutes: number;
+  status: ReservationStatus;
+};
 
 export function reservationOverlaps(
   start: Date,
@@ -21,7 +34,10 @@ export function reservationOverlaps(
 
 @Injectable()
 export class ReservationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly emails: EmailsService
+  ) {}
 
   private async ensureRestaurantAccess(ctx: AuthUserContext, restaurantId: string): Promise<void> {
     if (ctx.globalRole === "SUPER_ADMIN") {
@@ -243,12 +259,17 @@ export class ReservationsService {
     return this.prisma.restaurantTable.update({ where: { id }, data: { deletedAt: new Date() } });
   }
 
-  async listReservations(ctx: AuthUserContext, branchId?: string) {
+  async listReservations(ctx: AuthUserContext, filters: { branchId?: string; restaurantId?: string; from?: string; to?: string }) {
+    const { branchId, restaurantId, from, to } = filters;
+    if (restaurantId) await this.ensureRestaurantAccess(ctx, restaurantId);
+    const range = { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lt: new Date(to) } : {}) };
+    if (Object.values(range).some((date) => Number.isNaN(date.getTime()))) throw new BadRequestException("Invalid date");
     const restaurants = ctx.globalRole === "SUPER_ADMIN" ? [] : ctx.restaurantIds;
     const where = {
       deletedAt: null,
       ...(branchId ? { branchId } : {}),
-      ...(ctx.globalRole === "SUPER_ADMIN" ? {} : { restaurantId: { in: restaurants } })
+      ...(from || to ? { reservationDate: range } : {}),
+      ...(restaurantId ? { restaurantId } : ctx.globalRole === "SUPER_ADMIN" ? {} : { restaurantId: { in: restaurants } })
     };
 
     return this.prisma.reservation.findMany({
@@ -266,33 +287,55 @@ export class ReservationsService {
       await this.ensureTableIsBookable(dto.restaurantId, dto.tableId, dto.branchId);
     }
 
-    const reservationDate = new Date(dto.reservationTime);
-    const durationMinutes = dto.durationMinutes ?? 90;
-    const status = dto.status ?? ReservationStatus.PENDING;
+    return this.insertReservation(
+      {
+        restaurantId: dto.restaurantId,
+        branchId: dto.branchId ?? null,
+        tableId: dto.tableId ?? null,
+        customerName: dto.customerName,
+        customerEmail: dto.customerEmail ?? null,
+        customerPhone: dto.customerPhone ?? null,
+        partySize: dto.partySize,
+        reservationDate: new Date(dto.reservationTime),
+        durationMinutes: dto.durationMinutes ?? 90,
+        status: dto.status ?? ReservationStatus.PENDING,
+        notes: dto.notes ?? null
+      },
+      { alertRestaurant: false }
+    );
+  }
 
-    return this.prisma.$transaction(async (tx) => {
-      if (dto.tableId && ACTIVE_STATUSES.includes(status)) {
-        await this.lockTable(tx, dto.tableId);
-        await this.ensureTableIsFree(tx, dto.tableId, reservationDate, durationMinutes);
+  /** Saves a booking whose restaurant, branch and table have already been checked. */
+  async insertReservation(data: NewReservation, options = { alertRestaurant: true }) {
+    const reservation = await this.prisma.$transaction(async (tx) => {
+      if (data.tableId && ACTIVE_STATUSES.includes(data.status)) {
+        await this.lockTable(tx, data.tableId);
+        await this.ensureTableIsFree(tx, data.tableId, data.reservationDate, data.durationMinutes);
       }
-
+      const seated = data.status === ReservationStatus.SEATED;
+      if (seated) await this.occupyTable(tx, data.tableId);
       return tx.reservation.create({
-        data: {
-          restaurantId: dto.restaurantId,
-          branchId: dto.branchId ?? null,
-          tableId: dto.tableId ?? null,
-          customerName: dto.customerName,
-          customerEmail: dto.customerEmail ?? null,
-          customerPhone: dto.customerPhone ?? null,
-          partySize: dto.partySize,
-          reservationDate,
-          durationMinutes,
-          status,
-          notes: dto.notes ?? null
-        },
+        data: { ...data, ...(seated ? { seatedAt: new Date() } : {}) },
         include: { branch: true, table: true }
       });
     });
+    await this.sendEmails(reservation, options.alertRestaurant);
+    return reservation;
+  }
+
+  private async occupyTable(tx: Prisma.TransactionClient, tableId: string | null | undefined): Promise<void> {
+    if (!tableId) throw new BadRequestException("Choose a table before seating guests.");
+    await tx.restaurantTable.update({ where: { id: tableId }, data: { status: TableStatus.OCCUPIED } });
+  }
+
+  private async sendEmails(reservation: Reservation, alertRestaurant: boolean): Promise<void> {
+    const restaurant = await this.prisma.restaurant.findUnique({ where: { id: reservation.restaurantId } });
+    if (!restaurant) return;
+    const email = guestBookingEmail(reservation, restaurant);
+    if (email) this.emails.notify({ restaurantId: restaurant.id, to: reservation.customerEmail, ...email });
+    if (alertRestaurant) {
+      this.emails.notify({ restaurantId: restaurant.id, to: restaurant.email, ...bookingAlertEmail(reservation, restaurant) });
+    }
   }
 
   async getReservation(id: string, ctx: AuthUserContext) {
@@ -315,7 +358,7 @@ export class ReservationsService {
       }
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const updated = await this.prisma.$transaction(async (tx) => {
       // Lock before the first plain read so the reads below see any booking that committed while we waited.
       const [locked] = await tx.$queryRaw<Array<{ tableId: string | null }>>`
         SELECT tableId FROM Reservation WHERE id = ${id} AND deletedAt IS NULL FOR UPDATE`;
@@ -340,20 +383,35 @@ export class ReservationsService {
         await this.ensureTableIsFree(tx, tableId, reservationDate, durationMinutes, id);
       }
 
-      return tx.reservation.update({
+      const seated = status === ReservationStatus.SEATED;
+      if (seated) await this.occupyTable(tx, tableId);
+
+      const saved = await tx.reservation.update({
         where: { id },
         data: {
+          ...(seated && !current.seatedAt ? { seatedAt: new Date() } : {}),
           ...(dto.branchId !== undefined ? { branchId: dto.branchId ?? null } : {}),
           ...(dto.partySize !== undefined ? { partySize: dto.partySize } : {}),
           ...(dto.notes !== undefined ? { notes: dto.notes ?? null } : {}),
           tableId: tableId ?? null,
           reservationDate,
           durationMinutes,
-          status
+          status,
+          ...(dto.customerName ? { customerName: dto.customerName } : {}),
+          ...(dto.customerEmail !== undefined ? { customerEmail: dto.customerEmail } : {}),
+          ...(dto.customerPhone !== undefined ? { customerPhone: dto.customerPhone } : {})
         },
         include: { branch: true, table: true }
       });
+      const leftTable = current.status === ReservationStatus.SEATED && (!seated || tableId !== current.tableId);
+      if (leftTable && current.tableId) await releaseTable(tx, current.tableId);
+      return saved;
     });
+    const moved = updated.reservationDate.getTime() !== reservation.reservationDate.getTime();
+    if (updated.status !== reservation.status || (moved && updated.status === ReservationStatus.CONFIRMED)) {
+      await this.sendEmails(updated, false);
+    }
+    return updated;
   }
 
   async deleteReservation(id: string, ctx: AuthUserContext) {

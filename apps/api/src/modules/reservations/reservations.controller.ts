@@ -18,6 +18,7 @@ import { PermissionsGuard } from "../auth/guards/permissions.guard";
 import { AuthUserContext } from "../auth/types";
 import { CreateReservationDto } from "./dto/create-reservation.dto";
 import { UpdateReservationDto } from "./dto/update-reservation.dto";
+import { ListReservationsDto } from "./dto/list-reservations.dto";
 import { ReservationsService } from "./reservations.service";
 
 @ApiTags("reservations")
@@ -29,8 +30,8 @@ export class ReservationsController {
 
   @Get()
   @RequirePermissions("reservations.read")
-  async listReservations(@Req() req: Request, @Query("branchId") branchId?: string) {
-    return this.reservationsService.listReservations(req.user as AuthUserContext, branchId);
+  async listReservations(@Req() req: Request, @Query() query: ListReservationsDto) {
+    return this.reservationsService.listReservations(req.user as AuthUserContext, query);
   }
 
   @Post()

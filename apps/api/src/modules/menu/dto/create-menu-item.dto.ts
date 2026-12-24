@@ -45,6 +45,10 @@ export class CreateMenuItemDto {
   isFeatured?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  availableOnline?: boolean;
+
+  @IsOptional()
   @Min(0)
   sortOrder?: number;
 

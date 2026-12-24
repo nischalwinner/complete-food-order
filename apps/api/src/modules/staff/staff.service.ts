@@ -1,9 +1,11 @@
-import { ConflictException, Injectable, NotFoundException, ForbiddenException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, NotFoundException, ForbiddenException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { InviteStaffDto } from "./dto/invite-staff.dto";
 import { UpdateStaffDto } from "./dto/update-staff.dto";
 import { AuthUserContext } from "../auth/types";
-import { Prisma, StaffStatus } from "@prisma/client";
+import { AccountStatus, Prisma, StaffStatus, UserRole } from "@prisma/client";
+import * as argon2 from "argon2";
+import { AddMemberDto } from "./dto/add-member.dto";
 
 @Injectable()
 export class StaffService {
@@ -45,9 +47,60 @@ export class StaffService {
       : this.prisma.restaurantStaff.create({ data: { ...membership, ...invitation } });
   }
 
-  async list(ctx: AuthUserContext) {
-    if (ctx.globalRole === "SUPER_ADMIN") return this.prisma.restaurantStaff.findMany({ where: { deletedAt: null, restaurant: { deletedAt: null } } });
-    return this.prisma.restaurantStaff.findMany({ where: { restaurantId: { in: ctx.restaurantIds }, deletedAt: null, restaurant: { deletedAt: null } } });
+  async list(ctx: AuthUserContext, restaurantId?: string) {
+    if (restaurantId && ctx.globalRole !== "SUPER_ADMIN" && !ctx.restaurantIds.includes(restaurantId)) {
+      throw new ForbiddenException("Access denied to restaurant");
+    }
+    return this.prisma.restaurantStaff.findMany({
+      where: {
+        ...(restaurantId ? { restaurantId } : ctx.globalRole === "SUPER_ADMIN" ? {} : { restaurantId: { in: ctx.restaurantIds } }),
+        deletedAt: null,
+        restaurant: { deletedAt: null }
+      },
+      include: {
+        user: { select: { firstName: true, lastName: true, email: true } },
+        branch: { select: { name: true } },
+        restaurant: { select: { name: true } }
+      },
+      orderBy: { createdAt: "asc" }
+    });
+  }
+
+  /** Adds a team member by email, creating their sign-in when they don't have one yet. */
+  async addMember(ctx: AuthUserContext, restaurantId: string, dto: AddMemberDto) {
+    if (ctx.globalRole !== "SUPER_ADMIN" && !ctx.restaurantIds.includes(restaurantId)) {
+      throw new ForbiddenException("Access denied to restaurant");
+    }
+    await this.ensureBranchBelongsToRestaurant(restaurantId, dto.branchId);
+    const email = dto.email.toLowerCase();
+    const existing = await this.prisma.user.findUnique({ where: { email } });
+    if (existing && existing.globalRole !== dto.role && existing.globalRole !== UserRole.CUSTOMER) {
+      throw new ConflictException("This person already has an account with a different role.");
+    }
+    if (!existing && !dto.password) throw new BadRequestException("Choose a starting password for this person.");
+    const passwordHash = existing || !dto.password ? null : await argon2.hash(dto.password);
+
+    return this.prisma.$transaction(async (tx) => {
+      const user = passwordHash
+        ? await tx.user.create({
+            data: {
+              email,
+              passwordHash,
+              firstName: dto.firstName,
+              lastName: dto.lastName ?? "",
+              globalRole: dto.role,
+              accountStatus: AccountStatus.ACTIVE
+            }
+          })
+        : await tx.user.update({ where: { email }, data: { globalRole: dto.role } });
+      const membership = { restaurantId, branchId: dto.branchId ?? null, userId: user.id };
+      const current = await tx.restaurantStaff.findFirst({ where: membership });
+      if (current && !current.deletedAt) throw new ConflictException("This person is already on the team.");
+      const active = { role: dto.role, status: StaffStatus.ACTIVE, joinedAt: new Date(), deletedAt: null };
+      return current
+        ? tx.restaurantStaff.update({ where: { id: current.id }, data: active })
+        : tx.restaurantStaff.create({ data: { ...membership, ...active } });
+    });
   }
 
   async findById(ctx: AuthUserContext, id: string) {

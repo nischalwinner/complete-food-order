@@ -1,4 +1,5 @@
 import { ConflictException } from "@nestjs/common";
+import { EmailsService } from "../emails/emails.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { AuthUserContext } from "../auth/types";
 import { ReservationsService } from "./reservations.service";
@@ -27,16 +28,17 @@ function setup(current: object, others: object[]) {
     findFirst: jest.fn().mockResolvedValue(current),
     findUniqueOrThrow: jest.fn().mockResolvedValue(current),
     findMany: jest.fn().mockResolvedValue(others),
-    create: jest.fn().mockResolvedValue({}),
-    update: jest.fn().mockResolvedValue({})
+    create: jest.fn().mockResolvedValue(current),
+    update: jest.fn().mockResolvedValue(current)
   };
   const prisma = {
     reservation,
     restaurantTable: { findFirst: jest.fn().mockResolvedValue({ id: "t1", branchId: null }) },
+    restaurant: { findUnique: jest.fn().mockResolvedValue(null) },
     $queryRaw: jest.fn().mockResolvedValue([{ tableId: "t1" }]),
     $transaction: (run: (tx: unknown) => unknown) => run(prisma)
   };
-  return { service: new ReservationsService(prisma as unknown as PrismaService), reservation };
+  return { service: new ReservationsService(prisma as unknown as PrismaService, { notify: jest.fn() } as unknown as EmailsService), reservation };
 }
 
 describe("ReservationsService booking rules", () => {

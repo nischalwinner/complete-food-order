@@ -29,7 +29,10 @@ export class PermissionsGuard implements CanActivate {
     }
 
     if (request.user?.globalRole === "FOH") {
-      return requiredPermissions.every((permission) => permission.endsWith(".read"));
+      return requiredPermissions.every(
+        (permission) =>
+          permission.endsWith(".read") || permission === "reservations.create" || permission === "reservations.update"
+      );
     }
 
     return requiredPermissions.every((permission) => userPermissions.includes(permission));
